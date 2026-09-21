@@ -10,6 +10,9 @@ Game :: struct
 
     lastFrameEnd: Apollo_Time;
     deltaTime: float64;
+    dtSamples: [DT_SAMPLES]float;
+    dtSampleIndex: s32;
+    fpsTimer: float;
 }
 
 init_game :: (using game: *Game) -> bool
@@ -65,10 +68,6 @@ run_game :: (using game: *Game)
         update_game(game);
         render_game(game);
 
-        end := current_time_monotonic();
-        deltaTime = to_float64_seconds(end - lastFrameEnd);
-        lastFrameEnd = end;
-
         // Every frame, we reset the temporary storage. This is a simple way to manage memory for things that are only needed for a single frame.
         reset_temporary_storage();
     }
@@ -104,6 +103,27 @@ update_game :: (using game: *Game)
                 }
         }
     }
+
+    end := current_time_monotonic();
+    deltaTime = to_float64_seconds(end - lastFrameEnd);
+    lastFrameEnd = end;
+
+    dtSamples[dtSampleIndex] = xx deltaTime;
+    dtSampleIndex = (dtSampleIndex + 1) % DT_SAMPLES;
+    fpsTimer += xx deltaTime;
+
+    if fpsTimer >= PRINT_FPS_EVERY_N_SECONDS
+    {
+        sum := 0.0;
+        for dtSamples
+            sum += it;
+        avg := sum / DT_SAMPLES;
+        prevTrailingWidth := context.print_style.default_format_float.trailing_width;
+        context.print_style.default_format_float.trailing_width = 0;
+        log_core("FPS: %", 1.0 / avg);
+        context.print_style.default_format_float.trailing_width = prevTrailingWidth;
+        fpsTimer = 0.0;
+    }
 }
 
 render_game :: (using game: *Game)
@@ -130,6 +150,9 @@ shutdown_game :: (using game: *Game)
 
     SDL_Quit();
 }
+
+DT_SAMPLES :: 120;
+PRINT_FPS_EVERY_N_SECONDS :: 1.0;
 
 LOG_SECTION_CORE := Log_Section.{name = "Core"};
 
