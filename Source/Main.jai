@@ -30,6 +30,7 @@ main :: ()
     firstRun := true;
     while firstRun || game.shouldRestart
     {
+        Initialize(*game);
         firstRun = false;
         if !init_game(*game)
             return;

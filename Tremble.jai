@@ -18,6 +18,8 @@ build :: ()
     if array_find(rootOptions.compile_time_command_line, "-setup")
         do_initial_setup();
 
+    shouldGenerateTrenchbroom := array_find(rootOptions.compile_time_command_line, "-gen_tb");
+
     w := compiler_create_workspace("Tremble");
 
     options := get_build_options(w);
@@ -48,8 +50,8 @@ build :: ()
     }
 
     // Add our Modules directory as a module import path.
-    // options.import_path is non-resizeable, so we'll have to make our own 
-    // resizeable array and copy existing values into it.
+    // options.import_path is non-resizable, so we'll have to make our own 
+    // resizable array and copy existing values into it.
     importPaths: [..]string;
     defer free(importPaths.data);
     for options.import_path
@@ -57,21 +59,35 @@ build :: ()
     array_add(*importPaths, "Modules");
     options.import_path = importPaths;
 
+    // Copy dependency files, like SDL3 DLLs.
+    copy_dependencies(*options);
+
     set_build_options(options, w);
+
+    compiler_begin_intercept(w);
 
     // Add static defines here. As it starts the build, we can no longer set 
     // Build_Options from this point on.
     add_build_string(tprint("DIST :: %;", isDist), w);
     add_build_string(tprint("DEBUG_MEMORY :: %;", memDbg), w);
 
-    // Copy dependency files, like SDL3 DLLs.
-    copy_dependencies(*options);
-
     // Ok, now we can add all the Jai files.
     files := find_all_files(tprint("%/Source", #filepath), "jai", .[]);
     defer free(files.data);
     for files
         add_build_file(it, w);
+
+    while true
+    {
+        msg := compiler_wait_for_message();
+        if msg.kind ==
+        {
+            case .COMPLETE;
+                break;
+        }
+    }
+
+    log("Compilation complete.");
 }
 
 do_initial_setup :: ()
