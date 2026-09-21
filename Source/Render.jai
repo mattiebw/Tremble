@@ -36,6 +36,12 @@ init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
 
     glViewport(0, 0, xx game.windowWidth, xx game.windowHeight);
 
+    if game.args.glDebug
+    {
+        glEnable(GL_DEBUG_OUTPUT);
+        gl_enable_debug_output(game.args.glDebugBreak);
+    }
+    
     end := current_time_monotonic();
     log_render("OpenGL context creation took %ms.\n", to_milliseconds(end - now));
 

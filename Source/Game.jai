@@ -2,6 +2,9 @@ Game :: struct
 {
     renderer: Renderer;
 
+    args: GameArgs;
+    freeArgs: [..]string;
+
     window: *SDL_Window;
     windowWidth, windowHeight: s32;
 
@@ -15,13 +18,23 @@ Game :: struct
     fpsTimer: float;
 }
 
+GameArgs :: struct
+{
+    glDebug      := !DIST;
+    glDebugBreak := false;
+}
+
 init_game :: (using game: *Game) -> bool
 {
     log_core("Initializing TREMBLE.");
 
+    success, args=, _, freeArgs= := parse_arguments(GameArgs);
+    if !success // Log an error here, but it's not fatal.
+        log_core_error("Failed to parse application arguments.");
+
     SDL_SetAppMetadata("Tremble", "1.0.0", "tremble");
 
-    success := SDL_Init(.VIDEO | .AUDIO);
+    success = SDL_Init(.VIDEO | .AUDIO);
     if !success
     {
         log_core_error_box("Failed to initialize SDL: %", to_string(SDL_GetError()));
@@ -32,6 +45,7 @@ init_game :: (using game: *Game) -> bool
     SDL_GL_SetAttribute(.CONTEXT_PROFILE_MASK,  SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(.CONTEXT_MAJOR_VERSION, 4);
     SDL_GL_SetAttribute(.CONTEXT_MINOR_VERSION, 6);
+    SDL_GL_SetAttribute(.CONTEXT_FLAGS, xx ifx game.args.glDebug then SDL_GL_CONTEXT_DEBUG_FLAG else 0);
 
     window = SDL_CreateWindow("Tremble", 1600, 800, .HIDDEN | .OPENGL | .RESIZABLE);
     if window == null
@@ -150,6 +164,8 @@ shutdown_game :: (using game: *Game)
     }
 
     SDL_Quit();
+
+    array_reset(*freeArgs);
 }
 
 DT_SAMPLES :: 120;
@@ -163,4 +179,5 @@ log_core_error     :: #bake_arguments tremble_log_error(section = *LOG_SECTION_C
 log_core_error_box :: #bake_arguments tremble_log_error_box(section = *LOG_SECTION_CORE);
 
 #import "Basic";
+#import "Command_Line";
 #import "jai-sdl3";
