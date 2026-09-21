@@ -20,9 +20,9 @@ main :: ()
 {
     context.logger = tremble_logger;
 
-    log("TREMBLE.\n");
+    log("TREMBLE.");
     #if DEBUG_MEMORY
-        log("DEBUG_MEMORY is true; memory debugging is active.\n");
+        log("DEBUG_MEMORY is true; memory debugging is active. Performance will be worse.");
 
     game: Game;
     context.logger_data = *game;
@@ -38,10 +38,10 @@ main :: ()
     }
 
     #if DEBUG_MEMORY {
-        log("Checking for memory leaks...\n");
+        log("Checking for memory leaks...");
         report := make_leak_report();
         for report.sorted_summaries
-            log("Summary %: %\n", it_index, it.*);
+            log("Summary %: %", it_index, it.*);
         log_leak_report(report);
     }
 }

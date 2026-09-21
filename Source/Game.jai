@@ -93,6 +93,7 @@ update_game :: (using game: *Game)
                 running = false;
             case .WINDOW_RESIZED;
                 SDL_GetWindowSize(window, *windowWidth, *windowHeight);
+                update_viewport(*renderer);
             case .KEY_DOWN; 
                 if event.key.key == {
                     case SDLK_ESCAPE; 

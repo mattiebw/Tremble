@@ -27,15 +27,28 @@ init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
     log_render("GL Vendor:  %\n", to_string(glGetString(GL_VENDOR)));
     log_render("GL Version: %\n", to_string(glGetString(GL_VERSION)));
 
+    success := SDL_GL_MakeCurrent(game.window, glContext);
+    if !success
+    {
+        log_render_error_box("Failed to make OpenGL context current: %", to_string(SDL_GetError()));
+        return false;
+    }
+
+    glViewport(0, 0, xx game.windowWidth, xx game.windowHeight);
+
     end := current_time_monotonic();
     log_render("OpenGL context creation took %ms.\n", to_milliseconds(end - now));
 
     return true;
 }
 
+update_viewport :: (using renderer: *Renderer)
+{
+    glViewport(0, 0, xx game.windowWidth, xx game.windowHeight);
+}
+
 begin_frame :: (using renderer: *Renderer)
 {
-    SDL_GL_MakeCurrent(game.window, glContext);
     glViewport(0, 0, xx game.windowWidth, xx game.windowHeight);
 
     hue += xx game.deltaTime * 60.0;
