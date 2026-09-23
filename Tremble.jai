@@ -32,6 +32,11 @@ build :: ()
 
     isDist := array_find(rootOptions.compile_time_command_line, "-dist");
     memDbg := array_find(rootOptions.compile_time_command_line, "-memdbg");
+
+    if array_find(rootOptions.compile_time_command_line, "-process_models")
+    {
+        assimp_test();
+    }
     
     #if OS == .WINDOWS
     {
@@ -171,6 +176,8 @@ find_all_files :: (root: string, extension: string, exclude: []string) -> [..]st
 
     return data.output;
 }
+
+#load "Tools/ModelProcessor.jai";
 
 #import "Basic";
 #import "Compiler";

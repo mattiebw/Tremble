@@ -1,3 +1,6 @@
 [submodule "modules/jai-sdl3"]
 	path = modules/jai-sdl3
 	url = https://github.com/overlord-systems/jai-sdl3
+[submodule "Modules/assimp-jai"]
+	path = Modules/assimp-jai
+	url = https://github.com/asmvik/assimp-jai
