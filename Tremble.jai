@@ -8,6 +8,18 @@
 // This will do some required setup.
 // 
 
+EXE_NAME           :: "Tremble";
+OUTPUT_DIR         :: "Build";
+INTERMEDIATE_DIR   :: "Build/Intermediates";
+
+COOK_TIMES_MAGIC   :: 0x54414354; // "TACT", Tremble Asset Cook Times
+COOK_TIMES_FILE    :: "Build/AssetCookTimes.bin";
+CONTENT_DIR        :: "Content";
+COOKED_CONTENT_DIR :: "Build/Content";
+
+MODEL_EXTENSIONS   :: string.["gltf", "glb"];
+IGNORE_EXTENSIONS  :: string.["meta"];
+
 #run build();
 
 build :: ()
@@ -26,17 +38,24 @@ build :: ()
     copy_commonly_propagated_fields(get_build_options(), *options);
     #if #exists(JAILS_DIAGNOSTICS_BUILD) options.output_type = .NO_OUTPUT;
     #if #exists(JAILS_DIAGNOSTICS_BUILD) options.write_added_strings = false;
-    options.output_executable_name = "Tremble";
-    options.intermediate_path = "Build/Intermediates";
-    options.output_path = "Build";
+
+    options.output_executable_name = EXE_NAME;
+    options.output_path            = OUTPUT_DIR;
+    options.intermediate_path      = INTERMEDIATE_DIR;
 
     isDist := array_find(rootOptions.compile_time_command_line, "-dist");
     memDbg := array_find(rootOptions.compile_time_command_line, "-memdbg");
+    cleanCook := array_find(rootOptions.compile_time_command_line, "-clean_cook");
 
-    if array_find(rootOptions.compile_time_command_line, "-process_models")
+    if cleanCook
     {
-        assimp_test();
+        print_color("Cleaning cooked assets...\n", color = Console_Color.WHITE);
+        delete_directory(COOKED_CONTENT_DIR);
+        file_delete("Build/AssetCookTimes.bin");
     }
+
+    if !array_find(rootOptions.compile_time_command_line, "-skip_cook")
+        cook_assets(cleanCook);
     
     #if OS == .WINDOWS
     {
@@ -123,7 +142,6 @@ copy_dependencies :: (options: *Build_Options)
         });
     }
 
-    // TODO(mware): Add VMA copies for linux and macos.
     #if OS == {
         case .WINDOWS; AddCopy("Modules/jai-sdl3/windows/bin/x64/SDL3.dll", "SDL3.dll");
 
@@ -149,6 +167,187 @@ copy_dependencies :: (options: *Build_Options)
             }
         }
     }
+}
+
+load_asset_cook_times :: () -> Table(u64, s64)
+{
+    cookTimes: Table(u64, s64);
+
+    file, success := file_open("Build/AssetCookTimes.bin");
+    if !success
+        return cookTimes;
+    
+    defer file_close(*file);
+
+    magic: u32;
+    success = file_read(file, cast(*u8) *magic, size_of(u32));
+    if !success || magic != COOK_TIMES_MAGIC
+    {
+        log_error("Failed to read magic number from AssetCookTimes.bin, or magic number is invalid.");
+        return cookTimes;
+    }
+
+    numEntries: s32;
+    success = file_read(file, cast(*u8) *numEntries, size_of(s32));
+    if !success
+    {
+        log_error("Failed to read number of entries from AssetCookTimes.bin");
+        return cookTimes;
+    }
+
+    for 0 .. numEntries - 1
+    {
+        pathHash: u64;
+        cookTime: s64;
+
+        success=, tr := file_read(file, cast(*u8) *pathHash, size_of(u64));
+        if !success || tr != size_of(u64)
+        {
+            log_error("Failed to read path hash for entry % from AssetCookTimes.bin", it);
+            return cookTimes;
+        }
+
+        success, tr = file_read(file, cast(*u8) *cookTime, size_of(s64));
+        if !success || tr != size_of(s64)
+        {
+            log_error("Failed to read cook time for entry % from AssetCookTimes.bin", it);
+            return cookTimes;
+        }
+
+        table_add(*cookTimes, pathHash, cookTime);
+    }
+
+    return cookTimes;
+}
+
+write_asset_cook_times :: (cookTimes: *Table(u64, s64))
+{
+    file, success := file_open("Build/AssetCookTimes.bin", for_writing = true);
+    if !success
+    {
+        log_error("Failed to open AssetCookTimes.bin for writing");
+        return;
+    }
+
+    defer file_close(*file);
+
+    magic := COOK_TIMES_MAGIC;
+    success = file_write(*file, cast(*u8) *magic, size_of(u32));
+    if !success
+    {
+        log_error("Failed to write magic number to AssetCookTimes.bin");
+        return;
+    }
+
+    numEntries: s32 = xx cookTimes.count;
+    success = file_write(*file, cast(*u8) *numEntries, size_of(s32));
+    if !success
+    {
+        log_error("Failed to write number of entries to AssetCookTimes.bin");
+        return;
+    }
+
+    for cookTimes
+    {
+        success = file_write(*file, cast(*u8) *it_index, size_of(u64));
+        if !success
+        {
+            log_error("Failed to write path hash for entry % to AssetCookTimes.bin", it_index);
+            return;
+        }
+
+        success = file_write(*file, cast(*u8) *it, size_of(s64));
+        if !success
+        {
+            log_error("Failed to write cook time for entry % to AssetCookTimes.bin", it_index);
+            return;
+        }
+    }
+}
+
+cook_assets :: (clean: bool)
+{
+    begin := current_time_monotonic();
+    print_color("Cooking assets...\n", color = Console_Color.WHITE);
+
+    cookTimes: Table(u64, s64) = ifx clean then .{} else load_asset_cook_times();
+    defer table_reset(*cookTimes);
+
+    make_directory_if_it_does_not_exist(COOKED_CONTENT_DIR);
+
+    visit_files("Content", true, *cookTimes, (info: *File_Visit_Info, cookTimes: *Table(u64, s64)) {
+        assetBegin := current_time_monotonic();
+
+        ext := path_extension(info.full_name);
+
+        if array_find(IGNORE_EXTENSIONS, ext)
+            return;
+
+        print_color("Processing '%'... ", info.full_name, color = Console_Color.WHITE);
+
+        secs := to_seconds(info.modification_time);
+
+        hash := native_XXH32(info.full_name.data, xx info.full_name.count, 123);
+        found, cookTime := table_find(cookTimes, hash);
+        if found && cookTime == secs
+        {
+            // This asset has already been cooked and hasn't changed since the last cook, so we can skip it.
+            print_color("skipped\n", color = Console_Color.YELLOW);
+            return;
+        }
+
+        success := true;
+        error: string;
+
+        _, _, relativePath := split_from_left(info.full_name, #char "/");
+
+        if array_find(MODEL_EXTENSIONS, ext)
+        {
+            outPath := tprint("%/%", COOKED_CONTENT_DIR, path_ensure_extension(path_strip_extension(relativePath), "tmdl"));
+            make_directory_if_it_does_not_exist(path_strip_filename(outPath));
+
+            model: Model;
+            defer free_model(*model);
+
+            success, error = load_model(info.full_name, *model);
+            if success
+                success, error = export_model(*model, outPath);
+        }
+        else
+        {
+            outPath := tprint("%/%", COOKED_CONTENT_DIR, relativePath);
+            make_directory_if_it_does_not_exist(path_strip_filename(outPath));
+
+            // If it's anything else, then just copy it to the output directory.
+            if !copy_file(info.full_name, outPath, true)
+            {
+                success = false;
+                error = tprint("Failed to copy file from '%' to '%'", info.full_name, outPath);
+            }
+        }
+
+        assetEnd := current_time_monotonic();
+        if success
+        {
+            print_color("done in %ms", to_milliseconds(assetEnd - assetBegin), color = Console_Color.GREEN);
+            print_color(".\n", color = Console_Color.WHITE);
+        }
+        else
+        {
+            print_color("failed in %ms", to_milliseconds(assetEnd - assetBegin), color = Console_Color.RED);
+            print_color(".\n", color = Console_Color.WHITE);
+            print_color("Error: %.\n", error, color = Console_Color.RED);
+        }
+
+        table_add(cookTimes, hash, secs);
+    });
+
+    write_asset_cook_times(*cookTimes);
+    
+    end := current_time_monotonic();
+    print_color("Asset cooking took ", color = Console_Color.WHITE);
+    print_color("%ms", to_milliseconds(end - begin), color = Console_Color.GREEN);
+    print_color(".\n\n", color = Console_Color.WHITE);
 }
 
 // Returns an array of all files under root of the given extension (don't include the dot), 
@@ -181,7 +380,10 @@ find_all_files :: (root: string, extension: string, exclude: []string) -> [..]st
 
 #import "Basic";
 #import "Compiler";
-#import "File";
 #import "File_Utilities";
+#import "File";
+#import "Hash_Table";
+#import "Print_Color";
 #import "Process";
 #import "String";
+#import "xxHash";

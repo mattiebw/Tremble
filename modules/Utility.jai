@@ -17,3 +17,5 @@ append_pointer :: inline (builder: *String_Builder, data: *void)
 {
     append(builder, cast(*u8) *data, size_of(*void));
 }
+
+#import "Basic";

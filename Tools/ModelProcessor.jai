@@ -1,29 +1,65 @@
-assimp_test :: ()
+load_model :: (path: string, outModel: *Model) -> success: bool, error: string
 {
-    now := current_time_monotonic();
-
-    scene := aiImportFile("D:/Uni/ProgrammingSystems/TREMBLE/Content/Model/Suzanne.glb",
-        xx aiPostProcessSteps.Triangulate | aiPostProcessSteps.JoinIdenticalVertices);
+    scene := aiImportFile(to_c_string(path), xx aiPostProcessSteps.Triangulate | aiPostProcessSteps.JoinIdenticalVertices);
+    defer aiReleaseImport(scene);
 
     if !scene || scene.mFlags & xx AI_SCENE_FLAGS_INCOMPLETE || !scene.mRootNode
-    {
-        log("Assimp failed to load model: %", aiGetErrorString(), flags = Log_Flags.ERROR);
-        return;
-    }
+        return false, tprint("Assimp failed to load model '%': %", path, to_string(aiGetErrorString()));
 
-    log("Assimp loaded model successfully. Mesh count: %; Material count: %",
-        scene.mNumMeshes, scene.mNumMaterials);
+    if scene.mNumMeshes > MODEL_MAX_MESH_COUNT
+        return false, tprint("Model '%' has too many meshes (%); maximum is %.", path, scene.mNumMeshes, MODEL_MAX_MESH_COUNT);
+    array_resize(*outModel.meshes, scene.mNumMeshes);
 
     for 0..scene.mNumMeshes - 1
     {
         mesh := scene.mMeshes[it];
-        log("Mesh %: Vertices: %; Faces: %", it, mesh.mNumVertices, mesh.mNumFaces);
+        outMesh := *outModel.meshes[it];
+
+        if mesh.mNumVertices > MESH_MAX_VERTEX_COUNT
+            return false, tprint("Mesh % of model '%' has too many vertices (%); maximum is %.", it, path, mesh.mNumVertices, MESH_MAX_VERTEX_COUNT);
+        if mesh.mNumFaces > MESH_MAX_INDEX_COUNT / 3
+            return false, tprint("Mesh % of model '%' has too many faces (%); maximum is %.", it, path, mesh.mNumFaces, MESH_MAX_INDEX_COUNT / 3);
+
+        array_resize(*outMesh.vertices, mesh.mNumVertices);
+        array_resize(*outMesh.indices, mesh.mNumFaces * 3);
+
+        for 0..mesh.mNumVertices - 1
+        {
+            vertex := mesh.mVertices[it];
+            outVertex := *outMesh.vertices[it];
+
+            outVertex.position = .{vertex.x, vertex.y, vertex.z};
+            if mesh.mNormals
+            {
+                normal := mesh.mNormals[it];
+                outVertex.normal = .{normal.x, normal.y, normal.z};
+            }
+            else
+                outVertex.normal = .{0.0, 0.0, 0.0};
+
+            if mesh.mTextureCoords[0]
+            {
+                texCoord := mesh.mTextureCoords[0][it];
+                outVertex.uv = .{texCoord.x, texCoord.y};
+            }
+            else
+                outVertex.uv = .{0.0, 0.0};
+        }
+
+        for 0..mesh.mNumFaces - 1
+        {
+            face := mesh.mFaces[it];
+            if face.mNumIndices != 3
+                return false, tprint("Mesh % of model '%' has a non-triangular face at index %.", it, path, it);
+
+            outMesh.indices[it * 3 + 0] = face.mIndices[0];
+            outMesh.indices[it * 3 + 1] = face.mIndices[1];
+            outMesh.indices[it * 3 + 2] = face.mIndices[2];
+        }
     }
 
-    aiReleaseImport(scene);
-
-    end := current_time_monotonic();
-    log("Monkey model processing took %ms.", to_milliseconds(end - now));
+    return true, "";
 }
 
 #import "assimp-jai";
+#import "Model";
