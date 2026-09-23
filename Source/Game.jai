@@ -3,10 +3,12 @@ Game :: struct
     renderer: Renderer;
 
     args: GameArgs;
+    argsWereSet: Is_Set(GameArgs);
     freeArgs: [..]string;
 
     window: *SDL_Window;
     windowWidth, windowHeight: s32;
+    fullscreen: bool = true;
 
     running: bool;
     shouldRestart: bool;
@@ -22,13 +24,15 @@ GameArgs :: struct
 {
     glDebug      := !DIST;
     glDebugBreak := false;
+
+    fullscreen: bool;
 }
 
 init_game :: (using game: *Game) -> bool
 {
     log_core("Initializing TREMBLE.");
 
-    success, args=, _, freeArgs= := parse_arguments(GameArgs);
+    success, args=, argsWereSet=, freeArgs= := parse_arguments(GameArgs);
     if !success // Log an error here, but it's not fatal.
         log_core_error("Failed to parse application arguments.");
 
@@ -47,7 +51,10 @@ init_game :: (using game: *Game) -> bool
     SDL_GL_SetAttribute(.CONTEXT_MINOR_VERSION, 6);
     SDL_GL_SetAttribute(.CONTEXT_FLAGS, xx ifx game.args.glDebug then SDL_GL_CONTEXT_DEBUG_FLAG else 0);
 
-    window = SDL_CreateWindow("Tremble", 1600, 800, .HIDDEN | .OPENGL | .RESIZABLE);
+    flags: SDL_WindowFlags = .HIDDEN | .OPENGL | .RESIZABLE;
+    if fullscreen || (argsWereSet.fullscreen && args.fullscreen)
+        flags |= .FULLSCREEN;
+    window = SDL_CreateWindow("Tremble", 1600, 800, flags);
     if window == null
     {
         log_core_error_box("Failed to create window: %", to_string(SDL_GetError()));
@@ -67,6 +74,9 @@ init_game :: (using game: *Game) -> bool
 
     // All initialization was successful, so we can now show the window.
     SDL_ShowWindow(window);
+
+    // Re-sync our fullscreen flag, in case of failure to set fullscreen or if the user specified fullscreen as a command line argument.
+    fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
 
     running = true;
 
@@ -109,9 +119,22 @@ update_game :: (using game: *Game)
                 SDL_GetWindowSize(window, *windowWidth, *windowHeight);
                 update_viewport(*renderer);
             case .KEY_DOWN; 
-                if event.key.key == {
+                if event.key.key == 
+                {
                     case SDLK_ESCAPE; 
                         running = false;
+                    case SDLK_F11;
+                        // For now, fullscreen is just a toggle for borderless windowed fullscreen. 
+                        // Eventually, we should support true fullscreen, monitor selection, etc.
+                        newFullscreen := !fullscreen;
+                        success := SDL_SetWindowFullscreen(window, newFullscreen);
+                        if !success
+                            log_core_error("Failed to set fullscreen: %", to_string(SDL_GetError()));
+                        else
+                        {
+                            fullscreen = newFullscreen;
+                            log_core("Fullscreen %.", ifx newFullscreen then "enabled" else "disabled");
+                        }
                     case SDLK_R; 
                         shouldRestart = !shouldRestart;
                         log_core("Restart %.", ifx shouldRestart then "enabled" else "disabled");
