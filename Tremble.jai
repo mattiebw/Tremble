@@ -119,9 +119,41 @@ build :: ()
     log("Compilation complete.");
 }
 
+// Copied from download.jai example from Curl module.
+// Curl expects a C function, that's why we have to use #c_call, and since #c_call doesn't provide a context and JAI function need it, we push_context
+write_callback :: (contents: *u8, count: u64, size: u64, file: *File) -> u64 #c_call {
+    total_size := count * size;
+    push_context {
+        file_write(file, contents, cast(s64) total_size);
+    }
+
+    return total_size;
+}
+
+progress_callback :: (clientp: *void, dltotal: s64, dlnow: s64, ultotal: s64, ulnow: s64) -> s32 #c_call {
+    if dltotal <= 0 {
+        return 0; // total size unknown (e.g. server didn't send Content-Length); nothing sensible to show yet
+    }
+
+    percent := cast(float) dlnow / cast(float) dltotal * 100.0;
+
+    push_context {
+        lastPercentChars := cast(*s32) clientp;
+        for 0 .. lastPercentChars.*
+            print("\x08 \x08"); // Erase the last percentage characters
+        
+        percentStr := tprint("%", formatFloat(percent, trailing_width=1));
+        print_color("%\%", percentStr, color = .GREEN);
+        lastPercentChars.* = xx percentStr.count;
+    }
+
+    return 0; // returning non-zero aborts the transfer
+}
+
 do_initial_setup :: ()
 {
     make_directory_if_it_does_not_exist(SETUP_DIR);
+    defer delete_directory(SETUP_DIR);
 
     curl := curl_easy_init();
     if !curl
@@ -129,46 +161,63 @@ do_initial_setup :: ()
         print_color("Failed to set up - could not initialise libcurl.\n", color = Console_Color.RED);
         return;
     }
+    
+    defer curl_easy_cleanup(curl);
 
-    file, success := file_open(tprint("%/slang.zip", SETUP_DIR), for_writing = true);
-    if !success
+    slangZipPath := tprint("%/slang.zip", SETUP_DIR);
+
     {
-        print_color("Failed to set up - could not open file for writing: %\n", tprint("%/slang.zip", SETUP_DIR), color = Console_Color.RED);
-        return;
+        file, success := file_open(slangZipPath, for_writing = true);
+        if !success
+        {
+            print_color("Failed to set up - could not open file for writing: %\n", tprint("%/slang.zip", SETUP_DIR), color = Console_Color.RED);
+            return;
+        }
+
+        defer file_close(*file);
+
+        lastPercentChars: s32 = 0;
+
+        curl_easy_setopt(curl, .SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+        curl_easy_setopt(curl, .URL, SLANG_URL_WIN); // No need to convert to a C string, since it's a static string, which are always null-terminated.
+        curl_easy_setopt(curl, .FOLLOWLOCATION, 1);
+        curl_easy_setopt(curl, .MAXREDIRS, 10);
+        curl_easy_setopt(curl, .FAILONERROR, 1);
+        curl_easy_setopt(curl, .WRITEFUNCTION, write_callback);
+        curl_easy_setopt(curl, .WRITEDATA, *file);
+        curl_easy_setopt(curl, .NOPROGRESS, 0);
+        curl_easy_setopt(curl, .XFERINFOFUNCTION, progress_callback);
+        curl_easy_setopt(curl, .XFERINFODATA, *lastPercentChars);
+
+        start := current_time_monotonic();
+        print_color("Downloading Slang compiler from '%'...  ", SLANG_URL_WIN, color = Console_Color.WHITE);
+        res := curl_easy_perform(curl);
+        end := current_time_monotonic();
+        for 0 .. lastPercentChars
+            print("\x08 \x08"); // Erase the last percentage characters
+        if res != 0
+        {
+            print_color("failed in %ms.\n", to_milliseconds(end - start), color = Console_Color.RED);
+            print_color("Error: %\n", to_string(curl_easy_strerror(res)), color = Console_Color.RED);
+            return;
+        }
+        print_color("completed in %ms.\n", to_milliseconds(end - start), color = Console_Color.GREEN);
     }
-
-    defer file_close(*file);
-
-    curl_easy_setopt(curl, .URL, SLANG_URL_WIN);
-    curl_easy_setopt(curl, .WRITEFUNCTION, null);
-    curl_easy_setopt(curl, .WRITEDATA, file);
-    curl_easy_setopt(curl, .SSL_VERIFYPEER, false);
-    curl_easy_setopt(curl, .SSL_VERIFYHOST, false);
 
     start := current_time_monotonic();
-    print_color("Downloading Slang compiler from '%'... ", SLANG_URL_WIN, color = Console_Color.WHITE);
-    res := curl_easy_perform(curl);
-    end := current_time_monotonic();
-    if res != 0
-    {
-        print_color("failed in %ms.\n", to_milliseconds(end - start), color = Console_Color.RED);
-        print_color("Error: %\n", to_string(curl_easy_strerror(res)), color = Console_Color.RED);
-        return;
-    }
-    print_color("completed in %ms.\n", to_milliseconds(end - start), color = Console_Color.GREEN);
-
-    start = current_time_monotonic();
+    make_directory_if_it_does_not_exist(SLANG_UNZIP_DEST, recursive = true);
     print_color("Unzipping Slang compiler to '%'... ", SLANG_UNZIP_DEST, color = Console_Color.WHITE);
-    // success = unzip_file(tprint("%/slang.zip", SETUP_DIR), SLANG_UNZIP_DEST);
-    end = current_time_monotonic();
-    if !success
+    extractResult := zip_extract(
+        temp_c_string(get_absolute_path(slangZipPath)), 
+        temp_c_string(get_absolute_path(SLANG_UNZIP_DEST)), 
+        null, null);
+    end := current_time_monotonic();
+    if extractResult != 0
     {
-        print_color("failed in %ms.\n", to_milliseconds(end - start), color = Console_Color.RED);
+        print_color("failed (%) in %ms.\n", extractResult, to_milliseconds(end - start), color = Console_Color.RED);
         return;
     }
     print_color("completed in %ms.\n", to_milliseconds(end - start), color = Console_Color.GREEN);
-
-    curl_easy_cleanup(curl);
 }
 
 copy_dependencies :: (options: *Build_Options)
@@ -438,6 +487,7 @@ find_all_files :: (root: string, extension: string, exclude: []string) -> [..]st
 
 #import "Basic";
 #import "Compiler";
+#import "Curl";
 #import "File_Utilities";
 #import "File";
 #import "Hash_Table";
@@ -445,4 +495,4 @@ find_all_files :: (root: string, extension: string, exclude: []string) -> [..]st
 #import "Process";
 #import "String";
 #import "xxHash";
-#import "Curl";
+#import "zip";

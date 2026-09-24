@@ -68,6 +68,9 @@ generate_bindings :: (args: [] string, minimum_os_version: type_of(Build_Options
 
     if compile {
         source_file := tprint("%/zip.c", SOURCE_PATH);
+        extra: [..] string;
+        array_add(*extra, "-DBUILD_SHARED_LIBS=true");
+        array_add(*extra, "-DZIP_SHARED");
 
         make_directory_if_it_does_not_exist(lib_directory, recursive = true);
         lib_path := tprint("%/%", lib_directory, LIB_BASE_NAME);
@@ -76,7 +79,6 @@ generate_bindings :: (args: [] string, minimum_os_version: type_of(Build_Options
             success &&= Build_Cpp.build_universal_macos_binary(lib_path, source_file, type = .DYNAMIC_LIBRARY, debug = compile_debug);
             success &&= Build_Cpp.build_universal_macos_binary(lib_path, source_file, type = .STATIC_LIBRARY,  debug = compile_debug);
         } else {
-            extra: [..] string;
             if os_target == .ANDROID {
                 _, target_triple_with_sdk := get_android_target_triple(cpu_target);
                 array_add(*extra, "-target", target_triple_with_sdk);
@@ -103,15 +105,14 @@ generate_bindings :: (args: [] string, minimum_os_version: type_of(Build_Options
         using options;
 
         array_add(*library_search_paths, lib_directory);
-        array_add(*libraries, .{filename=LIB_BASE_NAME});
+        array_add(*libraries, .{filename=tprint("%.lib", LIB_BASE_NAME)});
         array_add(*source_files, tprint("%/zip.h", SOURCE_PATH));
-        // array_add(*typedef_prefixes_to_unwrap, "stbi_");
 
         generate_library_declarations = false;
         footer = tprint(FOOTER_TEMPLATE, LIB_BASE_NAME);
 
         auto_detect_enum_prefixes = true;
-        log_stripped_declarations = false;
+        log_stripped_declarations = true;
         generate_compile_time_struct_checks = false;
     }
 
@@ -120,6 +121,8 @@ generate_bindings :: (args: [] string, minimum_os_version: type_of(Build_Options
 }
 
 FOOTER_TEMPLATE :: #string END
+
+FILE :: void;
 
 #if OS == .WINDOWS {
     %1 :: #library "windows/%1";

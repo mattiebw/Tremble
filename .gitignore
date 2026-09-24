@@ -1,5 +1,7 @@
 .build/
 Build/
+Bin/
+Temp/
 *.exe
 *.pdb
 *.rdi
