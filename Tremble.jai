@@ -9,8 +9,14 @@
 // 
 
 SETUP_DIR          :: "Temp";
-SLANG_URL_WIN      :: "https://github.com/shader-slang/slang/releases/download/v2026.18.2/slang-2026.18.2-windows-x86_64.zip";
 SLANG_UNZIP_DEST   :: "Bin/Slang";
+
+#if OS ==
+{
+    case .WINDOWS;
+        SLANG_URL      :: "https://github.com/shader-slang/slang/releases/download/v2026.18.2/slang-2026.18.2-windows-x86_64.zip";
+        SLANG_BIN_PATH :: #run tprint("%/bin/slangc.exe", SLANG_UNZIP_DEST);
+}
 
 EXE_NAME           :: "Tremble";
 OUTPUT_DIR         :: "Build";
@@ -22,8 +28,11 @@ CONTENT_DIR        :: "Content";
 COOKED_CONTENT_DIR :: "Build/Content";
 
 MODEL_EXTENSIONS   :: string.["gltf", "glb"];
-SHADER_EXTENSIONS  :: string.["vert", "frag", "comp", "geom"];
+SHADER_EXTENSIONS  :: string.["slang"];
 IGNORE_EXTENSIONS  :: string.["meta"];
+
+MODEL_FORMAT       :: "tmdl";
+SHADER_FORMAT      :: "tsh";
 
 #run build();
 
@@ -31,6 +40,9 @@ build :: ()
 {
     set_build_options_dc(.{do_output = false});
     rootOptions := get_build_options();
+
+    make_directory_if_it_does_not_exist(SETUP_DIR);
+    // defer delete_directory(SETUP_DIR);
 
     if array_find(rootOptions.compile_time_command_line, "-setup")
         do_initial_setup();
@@ -152,9 +164,6 @@ progress_callback :: (clientp: *void, dltotal: s64, dlnow: s64, ultotal: s64, ul
 
 do_initial_setup :: ()
 {
-    make_directory_if_it_does_not_exist(SETUP_DIR);
-    defer delete_directory(SETUP_DIR);
-
     curl := curl_easy_init();
     if !curl
     {
@@ -179,7 +188,7 @@ do_initial_setup :: ()
         lastPercentChars: s32 = 0;
 
         curl_easy_setopt(curl, .SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
-        curl_easy_setopt(curl, .URL, SLANG_URL_WIN); // No need to convert to a C string, since it's a static string, which are always null-terminated.
+        curl_easy_setopt(curl, .URL, SLANG_URL); // No need to convert to a C string, since it's a static string, which are always null-terminated.
         curl_easy_setopt(curl, .FOLLOWLOCATION, 1);
         curl_easy_setopt(curl, .MAXREDIRS, 10);
         curl_easy_setopt(curl, .FAILONERROR, 1);
@@ -190,7 +199,7 @@ do_initial_setup :: ()
         curl_easy_setopt(curl, .XFERINFODATA, *lastPercentChars);
 
         start := current_time_monotonic();
-        print_color("Downloading Slang compiler from '%'...  ", SLANG_URL_WIN, color = Console_Color.WHITE);
+        print_color("Downloading Slang compiler from '%'...  ", SLANG_URL, color = Console_Color.WHITE);
         res := curl_easy_perform(curl);
         end := current_time_monotonic();
         for 0 .. lastPercentChars
@@ -404,7 +413,7 @@ cook_assets :: (clean: bool)
 
         if array_find(MODEL_EXTENSIONS, ext)
         {
-            outPath := tprint("%/%", COOKED_CONTENT_DIR, path_ensure_extension(path_strip_extension(relativePath), "tmdl"));
+            outPath := tprint("%/%", COOKED_CONTENT_DIR, path_ensure_extension(path_strip_extension(relativePath), MODEL_FORMAT));
             make_directory_if_it_does_not_exist(path_strip_filename(outPath));
 
             model: Model;
@@ -416,10 +425,10 @@ cook_assets :: (clean: bool)
         }
         else if array_find(SHADER_EXTENSIONS, ext)
         {
-            outPath := tprint("%/%", COOKED_CONTENT_DIR, path_ensure_extension(path_strip_extension(relativePath), "tsh"));
+            outPath := tprint("%/%", COOKED_CONTENT_DIR, path_ensure_extension(path_strip_extension(relativePath), SHADER_FORMAT));
             make_directory_if_it_does_not_exist(path_strip_filename(outPath));
 
-            // success, error = compile_shader(info.full_name, outPath);
+            success, error = cook_shader(info.full_name, outPath);
         }
         else
         {
@@ -455,6 +464,53 @@ cook_assets :: (clean: bool)
     print_color("Asset cooking took ", color = Console_Color.WHITE);
     print_color("%ms", to_milliseconds(end - begin), color = Console_Color.GREEN);
     print_color(".\n\n", color = Console_Color.WHITE);
+}
+
+cook_shader :: (inputPath: string, outputPath: string) -> (success: bool, error: string)
+{
+    outputName := tprint("%/%", SETUP_DIR, path_strip_extension(path_filename(outputPath)));
+    spvOutput  := tprint("%.spv", outputName);
+    jsonOutput := tprint("%.json", outputName);
+    // (temp file will be deleted along with the entire SETUP_DIR directory when the compiler finishes)
+
+    args: [..]string;
+    array_add(*args, SLANG_BIN_PATH);
+    array_add(*args, "-o");
+    array_add(*args, spvOutput);
+    array_add(*args, "-reflection-json");
+    array_add(*args, jsonOutput);
+    array_add(*args, inputPath);
+
+    slangProcess: Process;
+    slangCreationResult := create_process(*slangProcess, ..args, capture_and_return_output = true);
+    if !slangCreationResult
+        return false, "Failed to create slang compiler process.";
+
+    slangResult: Process_Result;
+    while true
+    {
+        slangWaitSuccess, slangResult= := get_process_result(*slangProcess);
+        if !slangWaitSuccess
+            return false, "Failed to get process result for slang compiler.";
+        if slangResult.type != .STILL_RUNNING
+            break;
+    }
+
+    if slangResult.type != .EXITED || slangResult.exit_code != 0
+    {
+        OUTPUT_BUFFER_SIZE :: 1024;
+        outputBuffer        : [OUTPUT_BUFFER_SIZE] u8;
+        errorBuffer         : [OUTPUT_BUFFER_SIZE] u8;
+
+        readSuccess, outputCount, errorCount := read_from_process(*slangProcess, outputBuffer, errorBuffer);
+
+        output := string.{outputCount, outputBuffer.data};
+        error  := string.{errorCount,  errorBuffer.data};
+
+        return false, tprint("Slang failed. Error: %", error);
+    }
+
+    return true, "";
 }
 
 // Returns an array of all files under root of the given extension (don't include the dot), 
