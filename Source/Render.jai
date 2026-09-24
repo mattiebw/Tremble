@@ -5,6 +5,15 @@ Renderer :: struct
     hue: float;
 }
 
+Camera :: struct
+{
+    position: Vector3;
+    rotation: Vector3;
+    fov: float;
+    nearPlane: float;
+    farPlane: float;
+}
+
 init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
 {
     game = inGame;
@@ -41,7 +50,7 @@ init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
         glEnable(GL_DEBUG_OUTPUT);
         gl_enable_debug_output(game.args.glDebugBreak);
     }
-    
+
     end := current_time_monotonic();
     log_render("OpenGL context creation took %ms.\n", to_milliseconds(end - now));
 
@@ -79,6 +88,43 @@ shutdown_renderer :: (using renderer: *Renderer)
     }
 }
 
+euler_to_quaternion :: (euler: Vector3) -> Quaternion
+{
+    half_pitch := euler.x * 0.5;
+    half_yaw   := euler.y * 0.5;
+    half_roll  := euler.z * 0.5;
+
+    cos_pitch := cos(half_pitch);
+    sin_pitch := sin(half_pitch);
+    cos_yaw := cos(half_yaw);
+    sin_yaw := sin(half_yaw);
+    cos_roll := cos(half_roll);
+    sin_roll := sin(half_roll);
+
+    q: Quaternion = ---;
+    q.w = cos_roll * cos_pitch * cos_yaw + sin_roll * sin_pitch * sin_yaw;
+    q.x = cos_roll * sin_pitch * cos_yaw - sin_roll * cos_pitch * sin_yaw;
+    q.y = cos_roll * cos_pitch * sin_yaw + sin_roll * sin_pitch * cos_yaw;
+    q.z = sin_roll * cos_pitch * cos_yaw - cos_roll * sin_pitch * sin_yaw;
+
+    return q;
+}
+
+transformation_matrix_from_transform :: (transform: *Transform) -> Matrix4
+{
+    out: Matrix4;
+    translate(*out, transform.position);
+    out = rotate(out, euler_to_quaternion(transform.rotation));
+    scale(*out, transform.scale);
+    return out;
+}
+
+projection_matrix_from_camera :: (using camera: *Camera, game: *Game) -> Matrix4
+{
+    aspect := ifx game then cast(float) game.windowWidth / game.windowHeight else 16.0 / 9.0;
+    return make_projection_matrix(camera.fov, aspect, camera.nearPlane, camera.farPlane);
+}
+
 LOG_SECTION_RENDER := Log_Section.{name = "Render"};
 
 log_render           :: #bake_arguments tremble_log(section = *LOG_SECTION_RENDER);
@@ -94,3 +140,4 @@ using gl;
 #import "GL";
 #import "jai-sdl3";
 #import "Math";
+#import "Model";

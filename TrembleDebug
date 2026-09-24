@@ -1,0 +1,10 @@
+// raddbg 0.9.21 project file
+
+recent_file: path: "Source/Render.jai"
+recent_file: path: "Source/Main.jai"
+target:
+{
+  executable: "Build/Tremble.exe"
+  working_directory: "Build/"
+  enabled: 1
+}
