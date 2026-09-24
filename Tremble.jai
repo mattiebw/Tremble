@@ -8,6 +8,10 @@
 // This will do some required setup.
 // 
 
+SETUP_DIR          :: "Temp";
+SLANG_URL_WIN      :: "https://github.com/shader-slang/slang/releases/download/v2026.18.2/slang-2026.18.2-windows-x86_64.zip";
+SLANG_UNZIP_DEST   :: "Bin/Slang";
+
 EXE_NAME           :: "Tremble";
 OUTPUT_DIR         :: "Build";
 INTERMEDIATE_DIR   :: "Build/Intermediates";
@@ -18,6 +22,7 @@ CONTENT_DIR        :: "Content";
 COOKED_CONTENT_DIR :: "Build/Content";
 
 MODEL_EXTENSIONS   :: string.["gltf", "glb"];
+SHADER_EXTENSIONS  :: string.["vert", "frag", "comp", "geom"];
 IGNORE_EXTENSIONS  :: string.["meta"];
 
 #run build();
@@ -116,7 +121,54 @@ build :: ()
 
 do_initial_setup :: ()
 {
-    // Empty for now.
+    make_directory_if_it_does_not_exist(SETUP_DIR);
+
+    curl := curl_easy_init();
+    if !curl
+    {
+        print_color("Failed to set up - could not initialise libcurl.\n", color = Console_Color.RED);
+        return;
+    }
+
+    file, success := file_open(tprint("%/slang.zip", SETUP_DIR), for_writing = true);
+    if !success
+    {
+        print_color("Failed to set up - could not open file for writing: %\n", tprint("%/slang.zip", SETUP_DIR), color = Console_Color.RED);
+        return;
+    }
+
+    defer file_close(*file);
+
+    curl_easy_setopt(curl, .URL, SLANG_URL_WIN);
+    curl_easy_setopt(curl, .WRITEFUNCTION, null);
+    curl_easy_setopt(curl, .WRITEDATA, file);
+    curl_easy_setopt(curl, .SSL_VERIFYPEER, false);
+    curl_easy_setopt(curl, .SSL_VERIFYHOST, false);
+
+    start := current_time_monotonic();
+    print_color("Downloading Slang compiler from '%'... ", SLANG_URL_WIN, color = Console_Color.WHITE);
+    res := curl_easy_perform(curl);
+    end := current_time_monotonic();
+    if res != 0
+    {
+        print_color("failed in %ms.\n", to_milliseconds(end - start), color = Console_Color.RED);
+        print_color("Error: %\n", to_string(curl_easy_strerror(res)), color = Console_Color.RED);
+        return;
+    }
+    print_color("completed in %ms.\n", to_milliseconds(end - start), color = Console_Color.GREEN);
+
+    start = current_time_monotonic();
+    print_color("Unzipping Slang compiler to '%'... ", SLANG_UNZIP_DEST, color = Console_Color.WHITE);
+    // success = unzip_file(tprint("%/slang.zip", SETUP_DIR), SLANG_UNZIP_DEST);
+    end = current_time_monotonic();
+    if !success
+    {
+        print_color("failed in %ms.\n", to_milliseconds(end - start), color = Console_Color.RED);
+        return;
+    }
+    print_color("completed in %ms.\n", to_milliseconds(end - start), color = Console_Color.GREEN);
+
+    curl_easy_cleanup(curl);
 }
 
 copy_dependencies :: (options: *Build_Options)
@@ -313,6 +365,13 @@ cook_assets :: (clean: bool)
             if success
                 success, error = export_model(*model, outPath);
         }
+        else if array_find(SHADER_EXTENSIONS, ext)
+        {
+            outPath := tprint("%/%", COOKED_CONTENT_DIR, path_ensure_extension(path_strip_extension(relativePath), "tsh"));
+            make_directory_if_it_does_not_exist(path_strip_filename(outPath));
+
+            // success, error = compile_shader(info.full_name, outPath);
+        }
         else
         {
             outPath := tprint("%/%", COOKED_CONTENT_DIR, relativePath);
@@ -331,6 +390,7 @@ cook_assets :: (clean: bool)
         {
             print_color("done in %ms", to_milliseconds(assetEnd - assetBegin), color = Console_Color.GREEN);
             print_color(".\n", color = Console_Color.WHITE);
+            table_add(cookTimes, hash, secs);
         }
         else
         {
@@ -338,8 +398,6 @@ cook_assets :: (clean: bool)
             print_color(".\n", color = Console_Color.WHITE);
             print_color("Error: %.\n", error, color = Console_Color.RED);
         }
-
-        table_add(cookTimes, hash, secs);
     });
 
     write_asset_cook_times(*cookTimes);
@@ -387,3 +445,4 @@ find_all_files :: (root: string, extension: string, exclude: []string) -> [..]st
 #import "Process";
 #import "String";
 #import "xxHash";
+#import "Curl";
