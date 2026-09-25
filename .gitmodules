@@ -4,3 +4,6 @@
 [submodule "Modules/assimp-jai"]
 	path = Modules/assimp-jai
 	url = https://github.com/asmvik/assimp-jai
+[submodule "Modules/slang-jai"]
+	path = Modules/slang-jai
+	url = https://github.com/mattiebw/slang-jai

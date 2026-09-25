@@ -9,14 +9,6 @@
 // 
 
 SETUP_DIR          :: "Temp";
-SLANG_UNZIP_DEST   :: "Bin/Slang";
-
-#if OS ==
-{
-    case .WINDOWS;
-        SLANG_URL      :: "https://github.com/shader-slang/slang/releases/download/v2026.18.2/slang-2026.18.2-windows-x86_64.zip";
-        SLANG_BIN_PATH :: #run tprint("%/bin/slangc.exe", SLANG_UNZIP_DEST);
-}
 
 EXE_NAME           :: "Tremble";
 OUTPUT_DIR         :: "Build";
@@ -33,6 +25,8 @@ IGNORE_EXTENSIONS  :: string.["meta"];
 
 MODEL_FORMAT       :: "tmdl";
 SHADER_FORMAT      :: "tsh";
+
+errors, warnings: [..]string;
 
 #run build();
 
@@ -131,102 +125,9 @@ build :: ()
     log("Compilation complete.");
 }
 
-// Copied from download.jai example from Curl module.
-// Curl expects a C function, that's why we have to use #c_call, and since #c_call doesn't provide a context and JAI function need it, we push_context
-write_callback :: (contents: *u8, count: u64, size: u64, file: *File) -> u64 #c_call {
-    total_size := count * size;
-    push_context {
-        file_write(file, contents, cast(s64) total_size);
-    }
-
-    return total_size;
-}
-
-progress_callback :: (clientp: *void, dltotal: s64, dlnow: s64, ultotal: s64, ulnow: s64) -> s32 #c_call {
-    if dltotal <= 0 {
-        return 0; // total size unknown (e.g. server didn't send Content-Length); nothing sensible to show yet
-    }
-
-    percent := cast(float) dlnow / cast(float) dltotal * 100.0;
-
-    push_context {
-        lastPercentChars := cast(*s32) clientp;
-        for 0 .. lastPercentChars.*
-            print("\x08 \x08"); // Erase the last percentage characters
-        
-        percentStr := tprint("%", formatFloat(percent, trailing_width=1));
-        print_color("%\%", percentStr, color = .GREEN);
-        lastPercentChars.* = xx percentStr.count;
-    }
-
-    return 0; // returning non-zero aborts the transfer
-}
-
 do_initial_setup :: ()
 {
-    curl := curl_easy_init();
-    if !curl
-    {
-        print_color("Failed to set up - could not initialise libcurl.\n", color = Console_Color.RED);
-        return;
-    }
-    
-    defer curl_easy_cleanup(curl);
-
-    slangZipPath := tprint("%/slang.zip", SETUP_DIR);
-
-    {
-        file, success := file_open(slangZipPath, for_writing = true);
-        if !success
-        {
-            print_color("Failed to set up - could not open file for writing: %\n", tprint("%/slang.zip", SETUP_DIR), color = Console_Color.RED);
-            return;
-        }
-
-        defer file_close(*file);
-
-        lastPercentChars: s32 = 0;
-
-        curl_easy_setopt(curl, .SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
-        curl_easy_setopt(curl, .URL, SLANG_URL); // No need to convert to a C string, since it's a static string, which are always null-terminated.
-        curl_easy_setopt(curl, .FOLLOWLOCATION, 1);
-        curl_easy_setopt(curl, .MAXREDIRS, 10);
-        curl_easy_setopt(curl, .FAILONERROR, 1);
-        curl_easy_setopt(curl, .WRITEFUNCTION, write_callback);
-        curl_easy_setopt(curl, .WRITEDATA, *file);
-        curl_easy_setopt(curl, .NOPROGRESS, 0);
-        curl_easy_setopt(curl, .XFERINFOFUNCTION, progress_callback);
-        curl_easy_setopt(curl, .XFERINFODATA, *lastPercentChars);
-
-        start := current_time_monotonic();
-        print_color("Downloading Slang compiler from '%'...  ", SLANG_URL, color = Console_Color.WHITE);
-        res := curl_easy_perform(curl);
-        end := current_time_monotonic();
-        for 0 .. lastPercentChars
-            print("\x08 \x08"); // Erase the last percentage characters
-        if res != 0
-        {
-            print_color("failed in %ms.\n", to_milliseconds(end - start), color = Console_Color.RED);
-            print_color("Error: %\n", to_string(curl_easy_strerror(res)), color = Console_Color.RED);
-            return;
-        }
-        print_color("completed in %ms.\n", to_milliseconds(end - start), color = Console_Color.GREEN);
-    }
-
-    start := current_time_monotonic();
-    make_directory_if_it_does_not_exist(SLANG_UNZIP_DEST, recursive = true);
-    print_color("Unzipping Slang compiler to '%'... ", SLANG_UNZIP_DEST, color = Console_Color.WHITE);
-    extractResult := zip_extract(
-        temp_c_string(get_absolute_path(slangZipPath)), 
-        temp_c_string(get_absolute_path(SLANG_UNZIP_DEST)), 
-        null, null);
-    end := current_time_monotonic();
-    if extractResult != 0
-    {
-        print_color("failed (%) in %ms.\n", extractResult, to_milliseconds(end - start), color = Console_Color.RED);
-        return;
-    }
-    print_color("completed in %ms.\n", to_milliseconds(end - start), color = Console_Color.GREEN);
+    // Empty for now.
 }
 
 copy_dependencies :: (options: *Build_Options)
@@ -385,7 +286,21 @@ cook_assets :: (clean: bool)
 
     make_directory_if_it_does_not_exist(COOKED_CONTENT_DIR);
 
-    visit_files("Content", true, *cookTimes, (info: *File_Visit_Info, cookTimes: *Table(u64, s64)) {
+    // Init slang for shaders before we start cooking.
+    // This takes like, 50ms btw!
+    slangSession: *IGlobalSession;
+    slang_createGlobalSession(SLANG_API_VERSION, *slangSession);
+    defer ISlangUnknown_release(slangSession);
+
+    Data :: struct
+    {
+        cookTimes:    *Table(u64, s64);
+        slangSession: *IGlobalSession;
+    }
+
+    data: Data = .{ *cookTimes, slangSession };
+
+    visit_files("Content", true, *data, (info: *File_Visit_Info, data: *Data) {
         assetBegin := current_time_monotonic();
 
         ext := path_extension(info.full_name);
@@ -395,11 +310,11 @@ cook_assets :: (clean: bool)
 
         print_color("Processing '%'... ", info.full_name, color = Console_Color.WHITE);
 
-        secs := to_seconds(info.modification_time);
+        modTimeSecs := to_seconds(info.modification_time);
 
         hash := native_XXH32(info.full_name.data, xx info.full_name.count, 123);
-        found, cookTime := table_find(cookTimes, hash);
-        if found && cookTime == secs
+        found, cookTime := table_find(data.cookTimes, hash);
+        if found && cookTime == modTimeSecs
         {
             // This asset has already been cooked and hasn't changed since the last cook, so we can skip it.
             print_color("skipped\n", color = Console_Color.YELLOW);
@@ -428,7 +343,7 @@ cook_assets :: (clean: bool)
             outPath := tprint("%/%", COOKED_CONTENT_DIR, path_ensure_extension(path_strip_extension(relativePath), SHADER_FORMAT));
             make_directory_if_it_does_not_exist(path_strip_filename(outPath));
 
-            success, error = cook_shader(info.full_name, outPath);
+            success = cook_shader(data.slangSession, info.full_name, outPath);
         }
         else
         {
@@ -448,14 +363,23 @@ cook_assets :: (clean: bool)
         {
             print_color("done in %ms", to_milliseconds(assetEnd - assetBegin), color = Console_Color.GREEN);
             print_color(".\n", color = Console_Color.WHITE);
-            table_add(cookTimes, hash, secs);
+            table_add(data.cookTimes, hash, modTimeSecs);
         }
         else
         {
             print_color("failed in %ms", to_milliseconds(assetEnd - assetBegin), color = Console_Color.RED);
             print_color(".\n", color = Console_Color.WHITE);
-            print_color("Error: %.\n", error, color = Console_Color.RED);
         }
+
+        for warnings
+            print_color("Warning: %\n", it, color = Console_Color.YELLOW);
+        for errors
+            print_color("Error: %\n", it, color = Console_Color.RED);
+        if error.count > 0
+            print_color("Error: %\n", error, color = Console_Color.RED);
+
+        array_reset_keeping_memory(*warnings);
+        array_reset_keeping_memory(*errors);
     });
 
     write_asset_cook_times(*cookTimes);
@@ -466,51 +390,60 @@ cook_assets :: (clean: bool)
     print_color(".\n\n", color = Console_Color.WHITE);
 }
 
-cook_shader :: (inputPath: string, outputPath: string) -> (success: bool, error: string)
+cook_shader :: (slang: *IGlobalSession, inputPath: string, outputPath: string) -> success: bool
 {
-    outputName := tprint("%/%", SETUP_DIR, path_strip_extension(path_filename(outputPath)));
-    spvOutput  := tprint("%.spv", outputName);
-    jsonOutput := tprint("%.json", outputName);
-    // (temp file will be deleted along with the entire SETUP_DIR directory when the compiler finishes)
+    outputName := tprint("%/%.%", SETUP_DIR, path_strip_extension(path_filename(outputPath)), SHADER_FORMAT);
 
-    args: [..]string;
-    array_add(*args, SLANG_BIN_PATH);
-    array_add(*args, "-o");
-    array_add(*args, spvOutput);
-    array_add(*args, "-reflection-json");
-    array_add(*args, jsonOutput);
-    array_add(*args, inputPath);
+    targetDesc: TargetDesc;
+    targetDesc.format  = .SLANG_SPIRV;
+    targetDesc.profile = IGlobalSession_findProfile(slang, temp_c_string("glsl_460"));
+    
+    sessionDesc: SessionDesc;
+    sessionDesc.targets     = *targetDesc;
+    sessionDesc.targetCount = 1;
 
-    slangProcess: Process;
-    slangCreationResult := create_process(*slangProcess, ..args, capture_and_return_output = true);
-    if !slangCreationResult
-        return false, "Failed to create slang compiler process.";
+    // List of compiler options here:
+    // https://docs.shader-slang.org/en/latest/external/slang/docs/user-guide/08-compiling.html#compiler-options
+    options: [..]CompilerOptionEntry;
+    defer array_free(options);
+    array_add(*options, .{ .EmitSpirvDirectly, .{ .Int, 1, 0, null, null } });
+    sessionDesc.compilerOptionEntries    = options.data;
+    sessionDesc.compilerOptionEntryCount = xx options.count;
 
-    slangResult: Process_Result;
-    while true
+    session: *ISession;
+    result := IGlobalSession_createSession(slang, *sessionDesc, *session);
+    if result < 0
     {
-        slangWaitSuccess, slangResult= := get_process_result(*slangProcess);
-        if !slangWaitSuccess
-            return false, "Failed to get process result for slang compiler.";
-        if slangResult.type != .STILL_RUNNING
-            break;
+        array_add(*errors, tprint("Failed to create slang session: %", to_string(slang_getLastInternalErrorMessage())));
+        return false;
     }
 
-    if slangResult.type != .EXITED || slangResult.exit_code != 0
+    moduleDiag: *IBlob;
+    module := ISession_loadModule(session, to_c_string(inputPath), *moduleDiag);
+    if moduleDiag != null
     {
-        OUTPUT_BUFFER_SIZE :: 1024;
-        outputBuffer        : [OUTPUT_BUFFER_SIZE] u8;
-        errorBuffer         : [OUTPUT_BUFFER_SIZE] u8;
-
-        readSuccess, outputCount, errorCount := read_from_process(*slangProcess, outputBuffer, errorBuffer);
-
-        output := string.{outputCount, outputBuffer.data};
-        error  := string.{errorCount,  errorBuffer.data};
-
-        return false, tprint("Slang failed. Error: %", error);
+        if module != null
+            array_add(*warnings, tprint("Slang emitted diagnostics: %", to_string(ISlangBlob_getBufferPointer(moduleDiag))));
+        else
+        {
+            array_add(*errors, tprint("Failed to load slang module: %", to_string(ISlangBlob_getBufferPointer(moduleDiag))));
+            return false;
+        }
     }
 
-    return true, "";
+    entryCount := IModule_getDefinedEntryPointCount(module);
+    for 0 .. entryCount - 1
+    {
+        entryPoint: *IEntryPoint;
+        IModule_getDefinedEntryPoint(module, it, *entryPoint);
+
+        epLayout := IComponentType_getLayout(entryPoint);
+        epReflection := spReflection_getEntryPointByIndex(xx epLayout, 0);
+
+        log("Entry point %: % (%)", it, to_string(spReflectionEntryPoint_getName(epReflection)), spReflectionEntryPoint_getStage(epReflection));
+    }
+
+    return true;
 }
 
 // Returns an array of all files under root of the given extension (don't include the dot), 
@@ -543,12 +476,10 @@ find_all_files :: (root: string, extension: string, exclude: []string) -> [..]st
 
 #import "Basic";
 #import "Compiler";
-#import "Curl";
 #import "File_Utilities";
 #import "File";
 #import "Hash_Table";
 #import "Print_Color";
-#import "Process";
+#import "slang-jai";
 #import "String";
 #import "xxHash";
-#import "zip";
