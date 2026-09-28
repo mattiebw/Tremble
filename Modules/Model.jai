@@ -37,7 +37,6 @@ MESH_MAX_INDEX_COUNT:  u32 = 1000000;    // MESH_MAX_INDEX_COUNT  * size_of(u32)
 
 #run
 {
-    now := current_time_monotonic();
     assert(MODEL_MAX_MESH_COUNT * size_of(Mesh) == 80000, "comment is wrong");
     assert(MESH_MAX_VERTEX_COUNT * size_of(Vertex) == 32000000, "comment is wrong");
     assert(MESH_MAX_INDEX_COUNT * size_of(u32) == 4000000, "comment is wrong");
@@ -143,6 +142,8 @@ free_model :: (using model: *Model)
 
     array_free(model.meshes);
 }
+
+#scope_file
 
 #import "Basic";
 #import "File";

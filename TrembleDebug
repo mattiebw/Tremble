@@ -1,10 +1,12 @@
 // raddbg 0.9.21 project file
 
-recent_file: path: "Source/Render.jai"
+recent_file: path: "modules/Shader.jai"
+recent_file: path: "C:/jai/modules/Basic/Array.jai"
 recent_file: path: "Source/Main.jai"
-target:
+recent_file: path: "Source/Render.jai"
+breakpoint:
 {
-  executable: "Build/Tremble.exe"
-  working_directory: "Build/"
-  enabled: 1
+  source_location: "modules/Shader.jai:180:1"
+  hit_count: 1
 }
+breakpoint: source_location: "modules/Shader.jai:276:1"

@@ -393,14 +393,20 @@ cook_assets :: (clean: bool)
 cook_shader :: (slang: *IGlobalSession, inputPath: string, outputPath: string) -> success: bool
 {
     outputName := tprint("%/%.%", SETUP_DIR, path_strip_extension(path_filename(outputPath)), SHADER_FORMAT);
+    shaderFile: Shader_File;
 
     targetDesc: TargetDesc;
     targetDesc.format  = .SLANG_SPIRV;
     targetDesc.profile = IGlobalSession_findProfile(slang, temp_c_string("glsl_460"));
     
     sessionDesc: SessionDesc;
-    sessionDesc.targets     = *targetDesc;
-    sessionDesc.targetCount = 1;
+    sessionDesc.targets         = *targetDesc;
+    sessionDesc.targetCount     = 1;
+
+    SHADER_SEARCH_PATH          :: "Content/Shaders";
+    searchPath                  := SHADER_SEARCH_PATH;
+    sessionDesc.searchPaths     = *searchPath.data; // Static strings are null-terminated.
+    sessionDesc.searchPathCount = 1;
 
     // List of compiler options here:
     // https://docs.shader-slang.org/en/latest/external/slang/docs/user-guide/08-compiling.html#compiler-options
@@ -431,6 +437,9 @@ cook_shader :: (slang: *IGlobalSession, inputPath: string, outputPath: string) -
         }
     }
 
+    components: [..]*IComponentType;
+    array_add(*components, module);
+
     entryCount := IModule_getDefinedEntryPointCount(module);
     for 0 .. entryCount - 1
     {
@@ -440,8 +449,60 @@ cook_shader :: (slang: *IGlobalSession, inputPath: string, outputPath: string) -
         epLayout := IComponentType_getLayout(entryPoint);
         epReflection := spReflection_getEntryPointByIndex(xx epLayout, 0);
 
-        log("Entry point %: % (%)", it, to_string(spReflectionEntryPoint_getName(epReflection)), spReflectionEntryPoint_getStage(epReflection));
+        array_add(*shaderFile.stages, .{
+            stage = spReflectionEntryPoint_getStage(epReflection),
+            entryPoint = to_string(spReflectionEntryPoint_getName(epReflection))
+        });
+
+        array_add(*components, entryPoint);
     }
+
+    composedProgram: *IComponentType;
+    composeDiag: *IBlob;
+    result = ISession_createCompositeComponentType(session, components.data, components.count, *composedProgram, *composeDiag);
+    if SLANG_FAILED(result)
+    {
+        if result >= 0
+            array_add(*warnings, tprint("Slang emitted diagnostics: %", to_string(ISlangBlob_getBufferPointer(composeDiag))));
+        else
+        {
+            array_add(*errors, tprint("Failed to compose shader: %", to_string(ISlangBlob_getBufferPointer(composeDiag))));
+            return false;
+        }
+    }
+
+    linkedProgram: *IComponentType;
+    linkDiag: *IBlob;
+    result = IComponentType_link(composedProgram, *linkedProgram, *linkDiag);
+    if SLANG_FAILED(result)
+    {
+        if result >= 0
+            array_add(*warnings, tprint("Slang emitted diagnostics: %", to_string(ISlangBlob_getBufferPointer(linkDiag))));
+        else
+        {
+            array_add(*errors, tprint("Failed to link shader: %", to_string(ISlangBlob_getBufferPointer(linkDiag))));
+            return false;
+        }
+    }
+
+    spirvBlob: *IBlob;
+    spirvDiag: *IBlob;
+    result = IComponentType_getTargetCode(linkedProgram, 0, *spirvBlob, *spirvDiag);
+    if SLANG_FAILED(result)
+    {
+        if result >= 0
+            array_add(*warnings, tprint("Slang emitted diagnostics: %", to_string(ISlangBlob_getBufferPointer(spirvDiag))));
+        else
+        {
+            array_add(*errors, tprint("Failed to get SPIR-V code from shader: %", to_string(ISlangBlob_getBufferPointer(spirvDiag))));
+            return false;
+        }
+    }
+
+    shaderFile.data.data = cast(*u8) ISlangBlob_getBufferPointer(spirvBlob);
+    shaderFile.data.count = cast(s64) ISlangBlob_getBufferSize(spirvBlob);
+
+    write_shader_file(outputPath, shaderFile);
 
     return true;
 }
@@ -482,4 +543,5 @@ find_all_files :: (root: string, extension: string, exclude: []string) -> [..]st
 #import "Print_Color";
 #import "slang-jai";
 #import "String";
+#import "Shader";
 #import "xxHash";
