@@ -39,6 +39,18 @@ append_pointer :: inline (builder: *String_Builder, data: *void)
     append(builder, cast(*u8) *data, size_of(*void));
 }
 
+// Calculate the offset of a given member.
+// Note that if you #run this, you'll get the offset on the architecture you're compiling WITH, not FOR.
+offset_of :: ($T: Type, $member: string) -> int 
+{
+    for type_info(T).members {
+        if it.name == member return it.offset_in_bytes;
+    }
+
+    assert(false, "Type '%' does not have member '%'", T, member);
+    return -1;
+}
+
 #scope_file
 
 #import "File";

@@ -1,10 +1,12 @@
 //
 // Tremble.
 //
-// Make sure you've cloned the repository recursively, we use GitHub submodules for dependencies.
+// Make sure you've cloned the repository recursively, as we use GitHub submodules for dependencies.
 //
 // If it's your first time building, pass -setup, like so:
 //     jai Tremble.jai - -setup
+// If you're using a script like br.bat, then it would look like:
+//     br - -setup
 // This will do some required setup.
 // 
 
@@ -392,7 +394,6 @@ cook_assets :: (clean: bool)
 
 cook_shader :: (slang: *IGlobalSession, inputPath: string, outputPath: string) -> success: bool
 {
-    outputName := tprint("%/%.%", SETUP_DIR, path_strip_extension(path_filename(outputPath)), SHADER_FORMAT);
     shaderFile: Shader_File;
 
     targetDesc: TargetDesc;

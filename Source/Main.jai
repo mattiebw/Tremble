@@ -70,5 +70,7 @@ tremble_log_box       :: #bake_arguments log_to_bake(user_flags = cast(u32) Game
 tremble_log_error     :: #bake_arguments log_to_bake(flags = Log_Flags.ERROR);
 tremble_log_error_box :: #bake_arguments log_to_bake(flags = Log_Flags.ERROR, user_flags = cast(u32) Game_Log_Flags.SHOW_MSG_BOX);
 
+#scope_file
+
 #import "Basic"()(MEMORY_DEBUGGER=DEBUG_MEMORY);
 #import "jai-sdl3";

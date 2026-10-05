@@ -54,13 +54,6 @@ init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
     end := current_time_monotonic();
     log_render("OpenGL context creation took %ms.\n", to_milliseconds(end - now));
 
-    success=, shader := load_shader("Content/Shaders/Test.tsh");
-    if !success
-    {
-        log_render_error("Failed to load test shader.");
-        return false;
-    }
-
     return true;
 }
 

@@ -18,6 +18,11 @@ Game :: struct
     dtSamples: [DT_SAMPLES]float;
     dtSampleIndex: s32;
     fpsTimer: float;
+
+    // Test stuff
+    monkeyModel: Model;
+    monkeyMeshes: [..]Mesh;
+    testShader: Shader;
 }
 
 GameArgs :: struct
@@ -79,6 +84,21 @@ init_game :: (using game: *Game) -> bool
     fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
 
     running = true;
+
+    success, testShader = load_shader("Content/Shaders/Test.tsh");
+    if !success
+    {
+        log_render_error("Failed to load test shader.");
+        return false;
+    }
+
+    success=, error := load_model(*monkeyModel, "Content/Models/Suzanne.tmdl");
+    if !success
+    {
+        log_core_error_box("Failed to load monkey model: %", error);
+        return false;
+    }
+    monkeyMeshes = load_meshes_from_model(*monkeyModel);
 
     return true;
 }
@@ -177,6 +197,11 @@ shutdown_game :: (using game: *Game)
 {
     log("Shutting down TREMBLE.");
 
+    for monkeyMeshes
+        free_mesh(*it);
+    free(monkeyMeshes.data);
+    free_model(*monkeyModel);
+
     shutdown_renderer(*renderer);
 
     // In case we missed closing the window at the end of run_game, close it here.
@@ -200,6 +225,8 @@ log_core           :: #bake_arguments tremble_log(section = *LOG_SECTION_CORE);
 log_core_box       :: #bake_arguments tremble_log_box(section = *LOG_SECTION_CORE);
 log_core_error     :: #bake_arguments tremble_log_error(section = *LOG_SECTION_CORE);
 log_core_error_box :: #bake_arguments tremble_log_error_box(section = *LOG_SECTION_CORE);
+
+#scope_file
 
 #import "Basic";
 #import "Command_Line";

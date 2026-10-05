@@ -6,19 +6,21 @@ load_model :: (path: string, outModel: *Model) -> success: bool, error: string
     if !scene || scene.mFlags & xx AI_SCENE_FLAGS_INCOMPLETE || !scene.mRootNode
         return false, tprint("Assimp failed to load model '%': %", path, to_string(aiGetErrorString()));
 
-    if scene.mNumMeshes > MODEL_MAX_MESH_COUNT
-        return false, tprint("Model '%' has too many meshes (%); maximum is %.", path, scene.mNumMeshes, MODEL_MAX_MESH_COUNT);
-    array_resize(*outModel.meshes, scene.mNumMeshes);
+    if scene.mNumMeshes > MODEL_MAX_OBJECT_COUNT
+        return false, tprint("Model '%' has too many objects (%); maximum is %.", path, scene.mNumMeshes, MODEL_MAX_OBJECT_COUNT);
+    array_resize(*outModel.objects, scene.mNumMeshes);
 
     for 0..scene.mNumMeshes - 1
     {
         mesh := scene.mMeshes[it];
-        outMesh := *outModel.meshes[it];
+        outMesh := *outModel.objects[it];
 
-        if mesh.mNumVertices > MESH_MAX_VERTEX_COUNT
-            return false, tprint("Mesh % of model '%' has too many vertices (%); maximum is %.", it, path, mesh.mNumVertices, MESH_MAX_VERTEX_COUNT);
-        if mesh.mNumFaces > MESH_MAX_INDEX_COUNT / 3
-            return false, tprint("Mesh % of model '%' has too many faces (%); maximum is %.", it, path, mesh.mNumFaces, MESH_MAX_INDEX_COUNT / 3);
+        if mesh.mNumVertices > OBJECT_MAX_VERTEX_COUNT
+            return false, tprint("Object % of model '%' has too many vertices (%); maximum is %.", it, path, mesh.mNumVertices, OBJECT_MAX_VERTEX_COUNT);
+        if mesh.mNumFaces > OBJECT_MAX_INDEX_COUNT / 3
+            return false, tprint("Object % of model '%' has too many faces (%); maximum is %.", it, path, mesh.mNumFaces, OBJECT_MAX_INDEX_COUNT / 3);
+
+        outMesh.materialIndex = mesh.mMaterialIndex;
 
         array_resize(*outMesh.vertices, mesh.mNumVertices);
         array_resize(*outMesh.indices, mesh.mNumFaces * 3);

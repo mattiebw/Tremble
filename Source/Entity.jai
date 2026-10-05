@@ -17,4 +17,6 @@ GetEntityVersion :: (ent: Entity) -> u32 #expand
     return cast(u32) ent >> 20;
 }
 
+#scope_file
+
 #import "Basic";

@@ -1,0 +1,51 @@
+Mesh :: struct
+{
+    vao, vbo, ebo: u32;
+}
+
+load_meshes_from_model :: (model: *Model) -> meshes: [..]Mesh
+{
+    out: [..]Mesh;
+
+    for model.objects
+    {
+        mesh := array_add(*out);
+
+        glGenVertexArrays(1, *mesh.vao);
+        glGenBuffers(1, *mesh.vbo);
+        glGenBuffers(1, *mesh.ebo);
+
+        glBindVertexArray(mesh.vao);
+
+        glBindBuffer(GL_ARRAY_BUFFER, mesh.vbo);
+        glBufferData(GL_ARRAY_BUFFER, it.vertices.count * size_of(Vertex), it.vertices.data, GL_STATIC_DRAW);
+        
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.ebo);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, it.indices.count * size_of(u32), it.indices.data, GL_STATIC_DRAW);
+
+        glEnableVertexAttribArray(0);
+        glEnableVertexAttribArray(1);
+        glEnableVertexAttribArray(2);
+        gl.glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, size_of(Vertex), xx 0);
+        gl.glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, size_of(Vertex), xx #run offset_of(Vertex, "normal"));
+        gl.glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, size_of(Vertex), xx #run offset_of(Vertex, "uv"));
+    }
+
+    return out;
+}
+
+free_mesh :: (mesh: *Mesh)
+{
+    glDeleteBuffers(1, *mesh.vbo);
+    glDeleteBuffers(1, *mesh.ebo);
+    glDeleteVertexArrays(1, *mesh.vao);
+}
+
+#scope_file
+
+using gl;
+
+#import "Basic";
+#import "GL";
+#import "Model";
+#import "Utility";
