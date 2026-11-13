@@ -63,5 +63,8 @@ load_model :: (path: string, outModel: *Model) -> success: bool, error: string
     return true, "";
 }
 
+#scope_file
+
+#load "../Source/Render/Model.jai"; // Yuck.
+
 #import "assimp-jai";
-#import "Model";

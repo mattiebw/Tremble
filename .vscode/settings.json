@@ -5,6 +5,7 @@
         "memcpy",
         "Metaprogram",
         "mware",
+        "scancode",
         "SDLK",
         "tprint",
         "Trenchbroom"

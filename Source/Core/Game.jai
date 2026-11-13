@@ -33,13 +33,26 @@ GameArgs :: struct
     fullscreen: bool;
 }
 
+HELP_TRIGGERS :: string.["-help", "-HELP", "-?"];
+
 init_game :: (using game: *Game) -> bool
 {
     log_core("Initializing TREMBLE.");
 
-    success, args=, argsWereSet=, freeArgs= := parse_arguments(GameArgs);
-    if !success // Log an error here, but it's not fatal.
-        log_core_error("Failed to parse application arguments.");
+    success, args=, argsWereSet=, freeArgs= := parse_arguments(GameArgs, help_triggers = HELP_TRIGGERS);
+    if !success
+    {
+        argsForError := get_command_line_arguments();
+        // Skip the first argument, which is the program name.
+        // Obviously we now have a memory leak here, but this is a fatal error anyway, so it doesn't matter.
+        argsForError.data += 1;
+        argsForError.count -= 1;
+
+        if !array_find_any(HELP_TRIGGERS, argsForError)
+            log_core_error_box("Failed to parse command line arguments: %", argsForError);
+
+        return false;
+    }
 
     SDL_SetAppMetadata("Tremble", "1.0.0", "tremble");
 
@@ -128,9 +141,13 @@ run_game :: (using game: *Game)
 
 update_game :: (using game: *Game)
 {
+    update_input();
+
     event: SDL_Event;
     while SDL_PollEvent(*event)
     {
+        input_process_event(*event);
+
         if event.type ==
         {
             case .QUIT; 
@@ -138,7 +155,7 @@ update_game :: (using game: *Game)
             case .WINDOW_RESIZED;
                 SDL_GetWindowSize(window, *windowWidth, *windowHeight);
                 update_viewport(*renderer);
-            case .KEY_DOWN; 
+            case .KEY_DOWN;
                 if event.key.key == 
                 {
                     case SDLK_ESCAPE; 

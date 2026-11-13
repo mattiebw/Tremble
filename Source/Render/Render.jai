@@ -282,6 +282,4 @@ using gl;
 #import "GL";
 #import "jai-sdl3";
 #import "Math";
-#import "Model";
-#import "Shader";
 #import "slang-jai";

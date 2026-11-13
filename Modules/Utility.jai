@@ -51,7 +51,44 @@ offset_of :: ($T: Type, $member: string) -> int
     return -1;
 }
 
+array_find_any :: (array: [] $T, array2: [] T, $compare: (T, T) -> bool = null) -> bool, s64 {
+    for array2 {
+        found, index := array_find(array, it, compare);
+        if found return true, index;
+    }
+    
+    return false, -1;  // Not found.
+}
+
+// Returns an array of all files under root of the given extension (don't include the dot), 
+// excluding files under exclude (which are checked via the file's full_name). 
+// The output array is dynamically allocated, and the caller is responsible for freeing it.
+find_all_files :: (root: string, extension: string, exclude: []string) -> [..]string
+{
+    Data :: struct
+    {
+        exclude: []string;
+        extension: string;
+        output: [..]string;
+    }
+
+    trimmedRoot := trim(root, "/\\");
+    data := Data.{exclude=exclude, extension=extension};
+
+    visit_files(trimmedRoot, true, *data, (info: *File_Visit_Info, data: *Data) {
+        ext, found := path_extension(info.full_name);
+        if found && ext == data.extension && !array_find(data.exclude, info.full_name)
+        {
+            array_add(*data.output, info.full_name);
+        }
+    });
+
+    return data.output;
+}
+
 #scope_file
 
-#import "File";
 #import "Basic";
+#import "File";
+#import "File_Utilities";
+#import "String";

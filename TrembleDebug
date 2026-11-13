@@ -18,6 +18,6 @@ breakpoint:
 target:
 {
   executable: "Build/Tremble.exe"
-  working_directory: "Build/"
+  working_directory: Build
   enabled: 1
 }
