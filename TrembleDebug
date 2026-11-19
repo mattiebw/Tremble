@@ -1,5 +1,8 @@
 // raddbg 0.9.21 project file
 
+recent_file: path: "C:/jai/modules/Runtime_Support.jai"
+recent_file: path: "Source/Core/Game.jai"
+recent_file: path: "C:/jai/modules/Basic/Print.jai"
 recent_file: path: "modules/Shader.jai"
 recent_file: path: "Source/Render/Render.jai"
 recent_file: path: "C:/jai/modules/Basic/Array.jai"
@@ -8,7 +11,7 @@ recent_file: path: "Source/Render.jai"
 breakpoint:
 {
   source_location: "modules/Shader.jai:180:1"
-  hit_count: 1
+  hit_count: 0
 }
 breakpoint:
 {

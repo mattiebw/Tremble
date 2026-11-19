@@ -113,6 +113,13 @@ init_game :: (using game: *Game) -> bool
     }
     monkeyMeshes = load_meshes_from_model(*monkeyModel);
 
+    player := new_entity(Player);
+    defer destroy_entity(player);
+    log_core("Created player entity with kind % and type %. ID: %, HP: %", player.kind, get_entity_type(player), player.id, player.health);
+    player2 := new_entity_by_kind(player.kind);
+    defer destroy_entity(player2);
+    log_core("Created player2 from player kind; has kind % and type %. ID: %, HP: %", player2.kind, get_entity_type(player2), player2.id, (cast(*Player)player2).health);
+
     return true;
 }
 

@@ -30,6 +30,12 @@ SHADER_FORMAT      :: "tsh";
 
 errors, warnings: [..]string;
 
+printCodegenDebug := false;
+codegenInfo: struct
+{
+    entityTypes: [..]Code_Struct;
+}
+
 #run build();
 
 build :: ()
@@ -59,6 +65,7 @@ build :: ()
     isDist := array_find(rootOptions.compile_time_command_line, "-dist");
     memDbg := array_find(rootOptions.compile_time_command_line, "-memdbg");
     cleanCook := array_find(rootOptions.compile_time_command_line, "-clean_cook");
+    printCodegenDebug = array_find(rootOptions.compile_time_command_line, "-codegendbg");
 
     if cleanCook
     {
@@ -107,9 +114,12 @@ build :: ()
     // Build_Options from this point on.
     add_build_string(tprint("DIST :: %;", isDist), w);
     add_build_string(tprint("DEBUG_MEMORY :: %;", memDbg), w);
+    add_build_string(tprint("CODEGEN_DEBUG :: %;", printCodegenDebug), w);
 
     // Ok, now we can add all the Jai files.
     add_build_file("Source/Main.jai", w);
+
+    hasDoneCodegen := false;
 
     while true
     {
@@ -118,9 +128,21 @@ build :: ()
         {
             case .COMPLETE;
                 break;
+            case .TYPECHECKED;
+                handle_typechecked_message(cast(*Message_Typechecked) msg);
+            case .PHASE;
+                if hasDoneCodegen
+                    continue;
+                msgPhase := cast(*Message_Phase) msg;
+                if msgPhase.phase == .TYPECHECKED_ALL_WE_CAN
+                {
+                    hasDoneCodegen = true;
+                    do_codegen(w);
+                }
         }
     }
 
+    compiler_end_intercept(w);
     log("Compilation complete.");
 }
 
@@ -503,6 +525,41 @@ cook_shader :: (slang: *IGlobalSession, inputPath: string, outputPath: string) -
     write_shader_file(outputPath, shaderFile);
 
     return true;
+}
+
+handle_typechecked_message :: (msg: *Message_Typechecked)
+{
+    for msg.structs
+    {
+        assert(it.expression.kind == .STRUCT);
+        code_struct := cast(*Code_Struct)it.expression;
+
+        if array_find(code_struct.defined_type.notes, "Entity")
+        {
+            array_add(*codegenInfo.entityTypes, code_struct);
+            log("Found entity type: %", code_struct.defined_type.name);
+        }
+    }
+}
+
+do_codegen :: (w: Workspace)
+{
+    log("Starting codegen...");
+
+    entityTypesBuilder: String_Builder;
+    defer reset(*entityTypesBuilder);
+    append(*entityTypesBuilder, "Entity_Types :: Type.[\n");
+    append(*entityTypesBuilder, "    void,\n");
+    for codegenInfo.entityTypes
+        append(*entityTypesBuilder, tprint("    %, \n", it.defined_type.name));
+    append(*entityTypesBuilder, "];\n");
+
+    str := builder_to_string(*entityTypesBuilder);
+    add_build_string(str, w);
+    if printCodegenDebug
+        log("Generated entity types code:\n% \n", str);
+
+    log("Codegen complete.");
 }
 
 #load "Tools/ModelProcessor.jai";

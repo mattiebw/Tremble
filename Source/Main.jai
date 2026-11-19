@@ -24,6 +24,11 @@ main :: ()
     #if DEBUG_MEMORY
         log("DEBUG_MEMORY is true; memory debugging is active. Performance will be worse.");
 
+    // Seed the random number generator with the current time.
+    newSeed := cast(S128) current_time_consensus();
+    random_seed(newSeed);
+    log_core("Global PRNG seeded with %", newSeed);
+
     game: Game;
     context.logger_data = *game;
 
