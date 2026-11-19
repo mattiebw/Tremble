@@ -8,7 +8,7 @@ Entity_Kind :: enum u32
     {
         builder: String_Builder;
         for 1..Entity_Types.count-1 // Skip the first one, which is void.
-            append(*builder, tprint("    % :: %;", Entity_Types[it], get_hash(tprint("%", Entity_Types[it]))));
+            append(*builder, tprint("   % :: %;\n", Entity_Types[it], entity_name_hash(tprint("%", Entity_Types[it]))));
 
         str := builder_to_string(*builder);
         #if CODEGEN_DEBUG log("Generated Entity_Kind enum: %", str);
@@ -17,6 +17,34 @@ Entity_Kind :: enum u32
 }
 
 Entity_ID :: #type,distinct u64;
+
+Entity_Bucket_Locator :: struct
+{
+    kind: Entity_Kind;
+    locator: Bucket_Locator;
+}
+
+// mware(@todo): Make it possible to customise bucket size per entity type via a note.
+// We'll have to update the initial code gen to parse that data from the note.
+Entity_Container :: struct
+{
+    id_to_locator: Table(Entity_ID, Entity_Bucket_Locator);
+
+    #insert #run -> string
+    {
+        builder: String_Builder;
+
+        for 1..Entity_Types.count-1 // Skip the first one, which is void.
+        {
+            entityType := Entity_Types[it];
+            append(*builder, tprint("    %_bucket: Bucket_Array(%, 16);\n", to_lower_copy(tprint("%", entityType)), entityType));
+        }
+
+        str := builder_to_string(*builder);
+        #if CODEGEN_DEBUG log("Generated Entity_Container buckets: %", str);
+        return str;
+    };
+}
 
 Update_Function :: #type (e: *Entity, dt: float64); 
 Render_Function :: #type (e: *Entity, renderer: *Renderer);
@@ -44,6 +72,27 @@ Player :: struct @Entity
     };
 }
 
+TEST_ENTS_TEMPLATE :: #string END
+TestEntity% :: struct @Entity
+{
+    using #as entity: Entity;
+}
+END
+
+#insert #run -> string
+{
+    builder: String_Builder;
+    for 1..100
+        append(*builder, tprint(TEST_ENTS_TEMPLATE, it));
+
+    return builder_to_string(*builder);
+};
+
+entity_name_hash :: (name: string) -> u32
+{
+    return native_XXH32(name.data, xx name.count, 0);
+}
+
 Transform :: struct
 {
     position: Vector3;
@@ -56,10 +105,10 @@ get_entity_type :: (e: *Entity) -> Type
     #insert #run -> string
     {
         builder: String_Builder;
-        append(*builder, "if e.kind == { ");
+        append(*builder, "if e.kind == {\n");
         for 1..Entity_Types.count-1
-            append(*builder, tprint("case %; return type_of(%); ", get_hash(tprint("%", Entity_Types[it])), Entity_Types[it]));
-        append(*builder, "case; return type_of(void); }");
+            append(*builder, tprint("case %;\n  return type_of(%);\n", entity_name_hash(tprint("%", Entity_Types[it])), Entity_Types[it]));
+        append(*builder, "case;\n  return type_of(void);\n}");
 
         str := builder_to_string(*builder);
         #if CODEGEN_DEBUG log("Generated get_entity_type: %", str);
@@ -69,7 +118,7 @@ get_entity_type :: (e: *Entity) -> Type
 
 entity_kind_of :: ($T: Type) -> Entity_Kind
 {
-    return cast(Entity_Kind) #run get_hash(tprint("%", T));
+    return cast(Entity_Kind) #run entity_name_hash(tprint("%", T));
 }
 
 generate_entity_id :: () -> Entity_ID
@@ -77,47 +126,116 @@ generate_entity_id :: () -> Entity_ID
     return xx random_get();
 }
 
-new_entity :: ($Kind: Type) -> *Kind
+init_entity :: ($Kind: Type, e: *Kind)
 {
-    e := New(Kind);
-    e.kind = entity_kind_of(Kind);
     e.id = generate_entity_id();
-    return e;
+    e.kind = entity_kind_of(Kind);
 }
 
-new_entity_by_kind :: (kind: Entity_Kind) -> *Entity
+gen_new_entity_function :: (callback: #type (e: Type) -> string) -> string
 {
+    TEMPLATE :: #string END
+        case %;
+            e, locator := find_and_occupy_empty_slot(*container.%_bucket);
+            init_entity(%, e);
+            table_add(*container.id_to_locator, e.id, .{kind = e.kind, locator = locator});
+            return xx e;
+    END
+
+    builder: String_Builder;
+    append(*builder, "if kind == {\n");
+    for 1..Entity_Types.count-1
+        append(*builder, tprint(TEMPLATE, callback(Entity_Types[it]), to_lower_copy(tprint("%", Entity_Types[it])), Entity_Types[it]));
+    append(*builder, "case;\n  return null;\n}");
+
+    str := builder_to_string(*builder);
+    #if CODEGEN_DEBUG log("Generated new_entity_in_container_by_kind: %", str);
+    return str;
+}
+
+new_entity_in_container :: (container: *Entity_Container, $kind: Type) -> *kind
+{
+    #insert #run gen_new_entity_function((e: Type) -> string { return tprint("%", e); });
+}
+
+new_entity_in_container_by_kind :: (container: *Entity_Container, kind: Entity_Kind) -> *Entity
+{
+    #insert #run gen_new_entity_function((e: Type) -> string { return tprint("%", entity_name_hash(tprint("%", e))); });
+}
+
+get_entity_from_container :: (container: *Entity_Container, id: Entity_ID) -> *Entity
+{
+    found, locator := table_find(*container.id_to_locator, id);
+    if !found
+        return null;
+    
     #insert #run -> string
     {
         builder: String_Builder;
-        append(*builder, "if kind == { ");
+        append(*builder, "if locator.kind == {\n");
         for 1..Entity_Types.count-1
-            append(*builder, tprint("case %; return new_entity(%); ", get_hash(tprint("%", Entity_Types[it])), Entity_Types[it]));
-        append(*builder, "case; return null; }");
+            append(*builder, tprint("case %;\n  return bucket_array_find_pointer(*container.%_bucket, locator.locator);\n", entity_name_hash(tprint("%", Entity_Types[it])), to_lower_copy(tprint("%", Entity_Types[it]))));
+        append(*builder, "case; return null;\n}");
 
         str := builder_to_string(*builder);
-        #if CODEGEN_DEBUG log("Generated new_entity_by_kind: %", str);
+        #if CODEGEN_DEBUG log("Generated get_entity_from_container: %", str);
         return str;
     };
 }
 
-destroy_entity :: (e: *Entity)
+entity_is_valid :: (e: *Entity) -> bool
 {
-    free(e);
+    if !e
+        return false;
+
+    found, locator := table_find(*e.world.entities.id_to_locator, e.id);
+    if !found
+        return false;
+
+    return true;
 }
 
-duplicate_entity :: (e: *Entity) -> *Entity
+destroy_entity :: (container: *Entity_Container, e: Entity_ID)
 {
-    size := (cast(*Type_Info) get_entity_type(e)).runtime_size;
-    data := alloc(size);
-    memcpy(data, e, size);
-    newEntity := cast(*Entity) data;
-    newEntity.id = generate_entity_id();
-    return newEntity;
+    found, locator := table_find(*container.id_to_locator, e);
+    if !found
+        return;
+
+    #insert #run -> string
+    {
+        builder: String_Builder;
+        append(*builder, "if locator.kind == {\n");
+        for 1..Entity_Types.count-1
+            append(*builder, tprint("case %;\n  bucket_array_remove(*container.%_bucket, locator.locator);\n  table_remove(*container.id_to_locator, e);\n", entity_name_hash(tprint("%", Entity_Types[it])), to_lower_copy(tprint("%", Entity_Types[it]))));
+        append(*builder, "case; return;\n}");
+
+        str := builder_to_string(*builder);
+        #if CODEGEN_DEBUG log("Generated destroy_entity: %", str);
+        return str;
+    };
+}
+
+destroy_entity_container :: (container: *Entity_Container)
+{
+    table_reset(*container.id_to_locator);
+
+    #insert #run -> string
+    {
+        builder: String_Builder;
+        for 1..Entity_Types.count-1
+            append(*builder, tprint("bucket_array_reset(*container.%_bucket);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
+
+        str := builder_to_string(*builder);
+        #if CODEGEN_DEBUG log("Generated destroy_entity_container: %", str);
+        return str;
+    };
 }
 
 #scope_file
 
 #import "Basic";
-#import "Hash";
+#import "Bucket_Array";
+#import "Hash_Table";
 #import "Random";
+#import "String";
+#import "xxHash";
