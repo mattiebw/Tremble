@@ -2,10 +2,6 @@ Game :: struct
 {
     renderer: Renderer;
 
-    args: GameArgs;
-    argsWereSet: Is_Set(GameArgs);
-    freeArgs: [..]string;
-
     window: *SDL_Window;
     windowWidth, windowHeight: s32;
     fullscreen: bool = true;
@@ -27,41 +23,18 @@ Game :: struct
     testShader: Shader;
 }
 
-GameArgs :: struct
-{
-    glDebug      := !DIST;
-    glDebugBreak := false;
-
-    fullscreen: bool;
-}
-
 HELP_TRIGGERS :: string.["-help", "-HELP", "-?"];
 
 init_game :: (using game: *Game) -> bool
 {
     log_core("Initializing TREMBLE.");
 
-    success, args=, argsWereSet=, freeArgs= := parse_arguments(GameArgs, help_triggers = HELP_TRIGGERS);
-    if !success
-    {
-        argsForError := get_command_line_arguments();
-        // Skip the first argument, which is the program name.
-        // Obviously we now have a memory leak here, but this is a fatal error anyway, so it doesn't matter.
-        argsForError.data += 1;
-        argsForError.count -= 1;
-
-        if !array_find_any(HELP_TRIGGERS, argsForError)
-            log_core_error_box("Failed to parse command line arguments: %", argsForError);
-
-        return false;
-    }
-
     if !init_network()
         return false;
 
     SDL_SetAppMetadata("Tremble", "1.0.0", "tremble");
 
-    success = SDL_Init(.VIDEO | .AUDIO);
+    success := SDL_Init(.VIDEO | .AUDIO);
     if !success
     {
         log_core_error_box("Failed to initialize SDL: %", to_string(SDL_GetError()));
@@ -72,10 +45,10 @@ init_game :: (using game: *Game) -> bool
     SDL_GL_SetAttribute(.CONTEXT_PROFILE_MASK,  SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(.CONTEXT_MAJOR_VERSION, 4);
     SDL_GL_SetAttribute(.CONTEXT_MINOR_VERSION, 6);
-    SDL_GL_SetAttribute(.CONTEXT_FLAGS, xx ifx game.args.glDebug then SDL_GL_CONTEXT_DEBUG_FLAG else 0);
+    SDL_GL_SetAttribute(.CONTEXT_FLAGS, xx ifx g_Args.glDebug then SDL_GL_CONTEXT_DEBUG_FLAG else 0);
 
     flags: SDL_WindowFlags = .HIDDEN | .OPENGL | .RESIZABLE;
-    if fullscreen || (argsWereSet.fullscreen && args.fullscreen)
+    if fullscreen || (g_ArgsWereSet.fullscreen && g_Args.fullscreen)
         flags |= .FULLSCREEN;
     window = SDL_CreateWindow("Tremble", 1600, 800, flags);
     if window == null
@@ -245,8 +218,6 @@ shutdown_game :: (using game: *Game)
     SDL_Quit();
 
     shutdown_network();
-
-    array_reset(*freeArgs);
 }
 
 DT_SAMPLES :: 120;

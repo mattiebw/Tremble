@@ -66,6 +66,7 @@ build :: ()
     memDbg := array_find(rootOptions.compile_time_command_line, "-memdbg");
     cleanCook := array_find(rootOptions.compile_time_command_line, "-clean_cook");
     cleanBin := array_find(rootOptions.compile_time_command_line, "-clean_bin");
+    withTests := array_find(rootOptions.compile_time_command_line, "-test");
     printCodegenDebug = array_find(rootOptions.compile_time_command_line, "-codegendbg");
 
     if cleanCook
@@ -115,7 +116,9 @@ build :: ()
     // Build_Options from this point on.
     add_build_string(tprint("DIST :: %;", isDist), w);
     add_build_string(tprint("DEBUG_MEMORY :: %;", memDbg), w);
+    add_build_string(tprint("WITH_TESTS :: %;", withTests), w);
     add_build_string(tprint("CODEGEN_DEBUG :: %;", printCodegenDebug), w);
+    add_build_string(tprint("JAILS :: %;", #exists(JAILS_DIAGNOSTICS_BUILD)), w);
 
     // Ok, now we can add all the Jai files.
     add_build_file("Source/Main.jai", w);

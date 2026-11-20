@@ -45,10 +45,10 @@ init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
 
     glViewport(0, 0, xx game.windowWidth, xx game.windowHeight);
 
-    if game.args.glDebug
+    if g_Args.glDebug
     {
         glEnable(GL_DEBUG_OUTPUT);
-        gl_enable_debug_output(game.args.glDebugBreak);
+        gl_enable_debug_output(g_Args.glDebugBreak);
     }
 
     end := current_time_monotonic();

@@ -5,10 +5,26 @@
 //
 // We try to keep this file nice and clean. It simply:
 //  - Implements the logger
+//  - Handles command line arguments
+//  - Runs tests if requested
 //  - Implements the most outer game loop
 //  - Handles restarting
 //  - Handles memory debugging
+//  - Loads all the other source files
 //
+
+GameArgs :: struct
+{
+    test         := false;
+    glDebug      := !DIST;
+    glDebugBreak := false;
+
+    fullscreen: bool;
+}
+
+g_Args: GameArgs;
+g_ArgsWereSet: Is_Set(GameArgs);
+g_FreeArgs: [..]string;
 
 // User flags for use with user_flags in log()
 Game_Log_Flags :: enum_flags u8
@@ -20,6 +36,21 @@ main :: ()
 {
     context.logger = tremble_logger;
 
+    success, g_Args=, g_ArgsWereSet=, g_FreeArgs= := parse_arguments(GameArgs, help_triggers = HELP_TRIGGERS);
+    if !success
+    {
+        argsForError := get_command_line_arguments();
+        // Skip the first argument, which is the program name.
+        // Obviously we now have a memory leak here, but this is a fatal error anyway, so it doesn't matter.
+        argsForError.data += 1;
+        argsForError.count -= 1;
+
+        if !array_find_any(HELP_TRIGGERS, argsForError)
+            log_core_error_box("Failed to parse command line arguments: %", argsForError);
+
+        return;
+    }
+
     log("TREMBLE.");
     #if DEBUG_MEMORY
         log("DEBUG_MEMORY is true; memory debugging is active. Performance will be worse.");
@@ -28,6 +59,15 @@ main :: ()
     newSeed := cast(S128) current_time_consensus();
     random_seed(newSeed);
     log_core("Global PRNG seeded with %", newSeed);
+
+    if g_Args.test
+    {
+        #if WITH_TESTS
+            run_tests();
+        else
+            log_core_error_box("TREMBLE was not built with tests enabled. When building, pass -tests to the metaprogram arguments (so after a '-' by itself).");
+        return;
+    }
 
     game: Game;
     context.logger_data = *game;
@@ -41,6 +81,8 @@ main :: ()
             return;
         run_game(*game);
     }
+
+    array_reset(*g_FreeArgs);
 
     #if DEBUG_MEMORY {
         log("Checking for memory leaks...");
@@ -89,6 +131,11 @@ tremble_log_error_box :: #bake_arguments log_to_bake(flags = Log_Flags.ERROR, us
 
 #load "Network/Network.jai";
 #load "Network/Steam.jai";
+
+#if WITH_TESTS || JAILS
+{
+    #load "Test/Test.jai";
+}
 
 #scope_file
 
