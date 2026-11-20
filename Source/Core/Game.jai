@@ -153,6 +153,8 @@ update_game :: (using game: *Game)
 {
     update_input();
 
+    SteamAPI_RunCallbacks();
+
     event: SDL_Event;
     while SDL_PollEvent(*event)
     {
