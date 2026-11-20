@@ -226,6 +226,8 @@ shutdown_game :: (using game: *Game)
 {
     log("Shutting down TREMBLE.");
 
+    destroy_world(*world);
+
     for monkeyMeshes
         free_mesh(*it);
     free(monkeyMeshes.data);
