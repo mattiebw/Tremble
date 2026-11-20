@@ -7,3 +7,6 @@
 [submodule "Modules/slang-jai"]
 	path = Modules/slang-jai
 	url = https://github.com/mattiebw/slang-jai
+[submodule "Modules/JaiSteamworks"]
+	path = Modules/JaiSteamworks
+	url = https://github.com/kujukuju/JaiSteamworks.git

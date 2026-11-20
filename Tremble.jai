@@ -65,6 +65,7 @@ build :: ()
     isDist := array_find(rootOptions.compile_time_command_line, "-dist");
     memDbg := array_find(rootOptions.compile_time_command_line, "-memdbg");
     cleanCook := array_find(rootOptions.compile_time_command_line, "-clean_cook");
+    cleanBin := array_find(rootOptions.compile_time_command_line, "-clean_bin");
     printCodegenDebug = array_find(rootOptions.compile_time_command_line, "-codegendbg");
 
     if cleanCook
@@ -104,7 +105,7 @@ build :: ()
     options.import_path = importPaths;
 
     // Copy dependency files, like SDL3 DLLs.
-    copy_dependencies(*options);
+    copy_dependencies(*options, cleanBin);
 
     set_build_options(options, w);
 
@@ -151,7 +152,7 @@ do_initial_setup :: ()
     // Empty for now.
 }
 
-copy_dependencies :: (options: *Build_Options)
+copy_dependencies :: (options: *Build_Options, clean: bool)
 {
     #if #exists(JAILS_DIAGNOSTICS_BUILD) return;
 
@@ -176,16 +177,21 @@ copy_dependencies :: (options: *Build_Options)
 
     #if OS == {
         case .WINDOWS; AddCopy("Modules/jai-sdl3/windows/bin/x64/SDL3.dll", "SDL3.dll");
+                       AddCopy("Modules/JaiSteamworks/bin/windows/steam_api64.dll", "steam_api64.dll");
 
         case .LINUX;   AddCopy("Modules/jai-sdl3/linux/bin/x64/libSDL3.so", "libSDL3.so.0");
+                       AddCopy("Modules/JaiSteamworks/bin/linux/libsteam_api.so", "libsteam_api.so");
 
         case .MACOS;   AddCopy("Modules/jai-sdl3/macos/bin/arm64/libSDL3.0_dynamic.dylib", "libSDL3.0.dylib");
+                       AddCopy("Modules/JaiSteamworks/bin/osx/libsteam_api.dylib", "libsteam_api.dylib");
     }
+
+    AddCopy("steam_appid.txt", "steam_appid.txt");
 
     for copies
     {
         resolved_dest := tprint("%/%", options.output_path, it.dest);
-        if !file_exists(resolved_dest)
+        if clean || !file_exists(resolved_dest)
         {
             dir := path_strip_filename(resolved_dest);
             make_directory_if_it_does_not_exist(dir);
@@ -535,10 +541,7 @@ handle_typechecked_message :: (msg: *Message_Typechecked)
         code_struct := cast(*Code_Struct)it.expression;
 
         if array_find(code_struct.defined_type.notes, "Entity")
-        {
             array_add(*codegenInfo.entityTypes, code_struct);
-            log("Found entity type: %", code_struct.defined_type.name);
-        }
     }
 }
 

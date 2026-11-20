@@ -56,6 +56,9 @@ init_game :: (using game: *Game) -> bool
 
     SDL_SetAppMetadata("Tremble", "1.0.0", "tremble");
 
+    if !init_network()
+        return false;
+
     success = SDL_Init(.VIDEO | .AUDIO);
     if !success
     {

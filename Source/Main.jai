@@ -86,6 +86,9 @@ tremble_log_error_box :: #bake_arguments log_to_bake(flags = Log_Flags.ERROR, us
 #load "World/Entity.jai";
 #load "World/World.jai";
 
+#load "Network/Network.jai";
+#load "Network/Steam.jai";
+
 #scope_file
 
 #import "Basic"()(MEMORY_DEBUGGER=DEBUG_MEMORY);
