@@ -7,6 +7,11 @@ init_network :: () -> bool
     return true;
 }
 
+shutdown_network :: ()
+{
+    shutdown_steam();
+}
+
 LOG_SECTION_NETWORK := Log_Section.{name = "Network"};
 
 log_network           :: #bake_arguments tremble_log(section = *LOG_SECTION_NETWORK);

@@ -54,10 +54,10 @@ init_game :: (using game: *Game) -> bool
         return false;
     }
 
-    SDL_SetAppMetadata("Tremble", "1.0.0", "tremble");
-
     if !init_network()
         return false;
+
+    SDL_SetAppMetadata("Tremble", "1.0.0", "tremble");
 
     success = SDL_Init(.VIDEO | .AUDIO);
     if !success
@@ -239,6 +239,8 @@ shutdown_game :: (using game: *Game)
     }
 
     SDL_Quit();
+
+    shutdown_network();
 
     array_reset(*freeArgs);
 }

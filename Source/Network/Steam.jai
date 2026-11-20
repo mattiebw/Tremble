@@ -8,7 +8,15 @@ init_steam :: () -> bool
         return false;
     }
 
+    name := to_string(SteamAPI_ISteamFriends_GetPersonaName(SteamAPI_SteamFriends_v017()));
+    log_network("Hello, %! Welcome to TREMBLE.", name);
+
     return true;
+}
+
+shutdown_steam :: ()
+{
+    SteamAPI_Shutdown();
 }
 
 #scope_file
