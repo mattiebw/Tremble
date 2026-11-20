@@ -54,21 +54,30 @@ Entity :: struct @Entity
     id:        Entity_ID;
     kind:      Entity_Kind;
     world:     *World;
-    transform: Transform;
 
     update:    Update_Function;
     render:    Render_Function;
 }
 
-Player :: struct @Entity
+PrimitiveEntity :: struct @Entity
 {
     using #as entity: Entity;
+
+    transform: Transform;
+    tint: Vector4 = .{1, 1, 1, 1};
+}
+
+Player :: struct @Entity
+{
+    using #as primEntity: PrimitiveEntity;
+
     health: float64 = 100;
 
     update = (e: *Entity, dt: float64)
     {
         using player := cast(*Player) e;
         health -= 10 * dt;
+        log_core("Player health: %", player.health);
     };
 }
 
@@ -193,6 +202,34 @@ entity_is_valid :: (e: *Entity) -> bool
         return false;
 
     return true;
+}
+
+update_entities :: (container: *Entity_Container, dt: float64)
+{
+    #insert #run -> string
+    {
+        builder: String_Builder;
+        for 1..Entity_Types.count-1
+            append(*builder, tprint("for *container.%_bucket\n  if it.update\n    it.update(it, dt);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
+
+        str := builder_to_string(*builder);
+        #if CODEGEN_DEBUG log("Generated update_entities: %", str);
+        return str;
+    };
+}
+
+render_entities :: (container: *Entity_Container, renderer: *Renderer)
+{
+    #insert #run -> string
+    {
+        builder: String_Builder;
+        for 1..Entity_Types.count-1
+            append(*builder, tprint("for *container.%_bucket\n  if it.render\n    it.render(it, renderer);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
+
+        str := builder_to_string(*builder);
+        #if CODEGEN_DEBUG log("Generated render_entities: %", str);
+        return str;
+    };
 }
 
 destroy_entity :: (container: *Entity_Container, e: Entity_ID)

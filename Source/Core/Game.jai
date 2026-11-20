@@ -19,6 +19,8 @@ Game :: struct
     dtSampleIndex: s32;
     fpsTimer: float;
 
+    world: World;
+
     // Test stuff
     monkeyModel: Model;
     monkeyMeshes: [..]Mesh;
@@ -116,12 +118,8 @@ init_game :: (using game: *Game) -> bool
     }
     monkeyMeshes = load_meshes_from_model(*monkeyModel);
 
-    world: World;
     player := cast(*Player) new_entity_in_container_by_kind(*world.entities, .Player);
-    player.health = 50;
     log_core("Created player entity with ID % and health %", player.id, player.health);
-    foundPlayer := get_entity_from_container(*world.entities, player.id);
-    assert(foundPlayer == player);
 
     return true;
 }
@@ -151,8 +149,6 @@ run_game :: (using game: *Game)
 
 update_game :: (using game: *Game)
 {
-    update_input();
-
     SteamAPI_RunCallbacks();
 
     event: SDL_Event;
@@ -191,6 +187,8 @@ update_game :: (using game: *Game)
         }
     }
 
+    update_input();
+
     end := current_time_monotonic();
     deltaTime = to_float64_seconds(end - lastFrameEnd);
     lastFrameEnd = end;
@@ -211,13 +209,15 @@ update_game :: (using game: *Game)
         context.print_style.default_format_float.trailing_width = prevTrailingWidth;
         fpsTimer = 0.0;
     }
+
+    update_world(*world, deltaTime);
 }
 
 render_game :: (using game: *Game)
 {
     begin_frame(*renderer);
 
-    // TODO(mware): Add rendering code here.
+    render_world(*world, *renderer);
 
     end_frame(*renderer);
 }
