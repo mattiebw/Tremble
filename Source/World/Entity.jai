@@ -1,8 +1,22 @@
 #placeholder Entity_Types;
 
+//
+// Entities
+//
+// The entity system is a simple way to manage game objects in the world.
+//
+
+// The Entity_Kind enum has an entry per entity type.
+// Each entries value is the hash of the entity type's name, which is generated at compile time.
+// We use the Entity_Types array, which is filled in by the codegen step in the build script (see Tremble.jai).
 Entity_Kind :: enum u32
 {
     Invalid :: 0;
+
+    // Example:
+    // Entity :: 1615982090;
+    // PrimitiveEntity :: 751169263;
+    // Player :: 4174052507;
 
     #insert -> string
     {
@@ -16,14 +30,23 @@ Entity_Kind :: enum u32
     }
 }
 
+// An Entity_ID is a unique identifier for an entity. It is generated at runtime when the entity is created.
+// It's used to reference entities in a way that is independent of their memory address, and between clients over the network.
 Entity_ID :: #type,distinct u64;
 
+// Entity_Bucket_Locator is used to locate an entity in the Entity_Container.
+// We map Entity_IDs to Entity_Bucket_Locators, which contain the entity's kind (so we know which Bucket_Array to look in), 
+// and the locator for that entity in the Bucket_Array.
 Entity_Bucket_Locator :: struct
 {
     kind: Entity_Kind;
     locator: Bucket_Locator;
 }
 
+// The Entity_Container has a bucket array for each entity type, and a hash table that maps Entity_IDs to Entity_Bucket_Locators.
+// You should only be using an Entity_Container and its functions to create, update, render, and destroy entities. 
+// Don't try to manage the bucket arrays or hash table directly.
+//
 // mware(@todo): Make it possible to customise bucket size per entity type via a note.
 // We'll have to update the initial code gen to parse that data from the note.
 Entity_Container :: struct
@@ -46,9 +69,12 @@ Entity_Container :: struct
     };
 }
 
-Update_Function :: #type (e: *Entity, dt: float64); 
-Render_Function :: #type (e: *Entity, renderer: *Renderer);
+// Functions that each entity has.
+Update_Function  :: #type (e: *Entity, dt: float64); 
+Render_Function  :: #type (e: *Entity, renderer: *Renderer);
+Destroy_Function :: #type (e: *Entity);
 
+// The base entity type.
 Entity :: struct @Entity
 {
     id:        Entity_ID;
@@ -57,6 +83,17 @@ Entity :: struct @Entity
 
     update:    Update_Function;
     render:    Render_Function;
+    destroy:   Destroy_Function;
+}
+
+// A primitive entity is an entity that has a physical presence in the world, so they have a transform and a visual tint.
+
+// mware(@todo): Should Transform be declared here?
+Transform :: struct
+{
+    position: Vector3;
+    rotation: Vector3;
+    scale:    Vector3;
 }
 
 PrimitiveEntity :: struct @Entity
@@ -79,7 +116,15 @@ Player :: struct @Entity
         health -= 10 * dt;
         log_core("Player health: %", player.health);
     };
+
+    destroy = (e: *Entity)
+    {
+        using player := cast(*Player) e;
+        log_core("Player entity with ID % and % HP destroyed.", player.id, player.health);
+    };
 }
+
+// (Testing adding a lot of entity types to test the codegen and make sure it doesn't break.)
 
 TEST_ENTS_TEMPLATE :: #string END
 TestEntity% :: struct @Entity
@@ -97,24 +142,20 @@ END
     return builder_to_string(*builder);
 };
 
+// The function that is used to hash entity names to generate the Entity_Kind enum values.
+// mware(@todo): Right now, we call this a lot in every codegen function. We should call it once when doing the initial entity type gathering.
 entity_name_hash :: (name: string) -> u32
 {
     return native_XXH32(name.data, xx name.count, 0);
 }
 
-Transform :: struct
-{
-    position: Vector3;
-    rotation: Vector3;
-    scale:    Vector3;
-}
-
-get_entity_type :: (e: *Entity) -> Type
+// Get an entities Type_Info from its Entity_Kind.
+get_entity_kind_type :: (kind: Entity_Kind) -> Type
 {
     #insert #run -> string
     {
         builder: String_Builder;
-        append(*builder, "if e.kind == {\n");
+        append(*builder, "if kind == {\n");
         for 1..Entity_Types.count-1
             append(*builder, tprint("case %;\n  return type_of(%);\n", entity_name_hash(tprint("%", Entity_Types[it])), Entity_Types[it]));
         append(*builder, "case;\n  return type_of(void);\n}");
@@ -125,21 +166,34 @@ get_entity_type :: (e: *Entity) -> Type
     };
 }
 
+// And a shorthand for getting an entities Type_Info from an entity pointer.
+get_entity_type :: (e: *Entity) -> Type
+{
+    return get_entity_kind_type(e.kind);
+}
+
 entity_kind_of :: ($T: Type) -> Entity_Kind
 {
     return cast(Entity_Kind) #run entity_name_hash(tprint("%", T));
 }
 
+// Generate an Entity_ID; for now, just a fully random number.
+// Probably no real need for checking for collisions; u64 max is 18446744073709551615!
 generate_entity_id :: () -> Entity_ID
 {
     return xx random_get();
 }
 
+// Initialise an existing entity pointer with a new ID and its kind.
 init_entity :: ($Kind: Type, e: *Kind)
 {
     e.id = generate_entity_id();
     e.kind = entity_kind_of(Kind);
 }
+
+// The new entity functions will allocate and initialise a new entity of a given Type or Entity_Kind in the given Entity_Container, and return a pointer to it.
+// They are generated at compile time.
+// There is a large switch statement that checks the entity kind or type, and allocates with the correct Bucket_Array.
 
 gen_new_entity_function :: (callback: #type (e: Type) -> string) -> string
 {
@@ -172,6 +226,9 @@ new_entity_in_container_by_kind :: (container: *Entity_Container, kind: Entity_K
     #insert #run gen_new_entity_function((e: Type) -> string { return tprint("%", entity_name_hash(tprint("%", e))); });
 }
 
+// The get_entity_from_container function will return a pointer to an entity in the given Entity_Container by its Entity_ID, or null if it doesn't exist.
+// It is generated at compile time, and has a large switch statement that checks the entity kind, and looks in the correct Bucket_Array.
+
 get_entity_from_container :: (container: *Entity_Container, id: Entity_ID) -> *Entity
 {
     found, locator := table_find(*container.id_to_locator, id);
@@ -192,6 +249,17 @@ get_entity_from_container :: (container: *Entity_Container, id: Entity_ID) -> *E
     };
 }
 
+// Checks if an entity pointer or entity ID is valid, which for now just means non-null and that the ID is in the Entity_Container's hash table.
+
+entity_is_valid :: (container: *Entity_Container, id: Entity_ID) -> bool
+{
+    found, locator := table_find(*container.id_to_locator, id);
+    if !found
+        return false;
+
+    return true;
+}
+
 entity_is_valid :: (e: *Entity) -> bool
 {
     if !e
@@ -203,6 +271,8 @@ entity_is_valid :: (e: *Entity) -> bool
 
     return true;
 }
+
+// update/render_entities will call the update/render function for each entity in the given Entity_Container, if they have one.
 
 update_entities :: (container: *Entity_Container, dt: float64)
 {
@@ -232,18 +302,27 @@ render_entities :: (container: *Entity_Container, renderer: *Renderer)
     };
 }
 
-destroy_entity :: (container: *Entity_Container, e: Entity_ID)
+// destroy_entity will remove an entity from the given Entity_Container by its Entity_ID, if it exists.
+// 
+
+destroy_entity :: (container: *Entity_Container, id: Entity_ID)
 {
-    found, locator := table_find(*container.id_to_locator, e);
+    found, locator := table_find(*container.id_to_locator, id);
     if !found
+    {
+        log_core_error("Attempted to destroy entity with ID % that does not exist in the container.", id);
         return;
+    }
 
     #insert #run -> string
     {
         builder: String_Builder;
         append(*builder, "if locator.kind == {\n");
         for 1..Entity_Types.count-1
-            append(*builder, tprint("case %;\n  bucket_array_remove(*container.%_bucket, locator.locator);\n  table_remove(*container.id_to_locator, e);\n", entity_name_hash(tprint("%", Entity_Types[it])), to_lower_copy(tprint("%", Entity_Types[it]))));
+        {
+            name := to_lower_copy(tprint("%", Entity_Types[it]));
+            append(*builder, tprint("case %;\n  e := bucket_array_find_pointer(*container.%_bucket, locator.locator);\n  if e.destroy\n    e.destroy(e);\n  bucket_array_remove(*container.%_bucket, locator.locator);\n  table_remove(*container.id_to_locator, id);\n", entity_name_hash(tprint("%", Entity_Types[it])), name, name));
+        }
         append(*builder, "case; return;\n}");
 
         str := builder_to_string(*builder);
@@ -251,6 +330,8 @@ destroy_entity :: (container: *Entity_Container, e: Entity_ID)
         return str;
     };
 }
+
+// destroy_entity_container will destroy all entities in the given Entity_Container, and free its memory.
 
 destroy_entity_container :: (container: *Entity_Container)
 {
@@ -260,7 +341,10 @@ destroy_entity_container :: (container: *Entity_Container)
     {
         builder: String_Builder;
         for 1..Entity_Types.count-1
-            append(*builder, tprint("bucket_array_reset(*container.%_bucket);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
+        {
+            name := to_lower_copy(tprint("%", Entity_Types[it]));
+            append(*builder, tprint("for *container.%_bucket\n{\n  if it.destroy\n    it.destroy(it);\n}\nbucket_array_reset(*container.%_bucket);\n", name, name));
+        }
 
         str := builder_to_string(*builder);
         #if CODEGEN_DEBUG log("Generated destroy_entity_container: %", str);
