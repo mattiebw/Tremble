@@ -21,14 +21,77 @@ COOK_TIMES_FILE    :: "Build/AssetCookTimes.bin";
 CONTENT_DIR        :: "Content";
 COOKED_CONTENT_DIR :: "Build/Content";
 
-MODEL_EXTENSIONS   :: string.["gltf", "glb"];
-SHADER_EXTENSIONS  :: string.["slang"];
-IGNORE_EXTENSIONS  :: string.["meta"];
+Asset_Cook_Info :: struct
+{
+    inPath:   string;
+    outPath:  string;
+    hasMeta:  bool;
+    meta:     JSON_Value;
+    errors:   [..]string;
+    warnings: [..]string;
+}
 
-MODEL_FORMAT       :: "tmdl";
-SHADER_FORMAT      :: "tsh";
+Asset_Cooker_Create_Func :: #type () -> state: *void;
+Asset_Cooker_Free_Func   :: #type (state: *void) -> success: bool;
+Asset_Cooker_Cook_Func   :: #type (cookerState: *void, info: *Asset_Cook_Info) -> success: bool;
 
-errors, warnings: [..]string;
+Meta_Mode :: enum u8
+{
+    NONE;
+    OPTIONAL;
+    REQUIRED;
+}
+
+Asset_Cooker_Info :: struct
+{
+    create:      Asset_Cooker_Create_Func;
+    free:        Asset_Cooker_Free_Func;
+    cooker:      Asset_Cooker_Cook_Func;
+    state:       *void;
+    metaMode:    Meta_Mode = .NONE;
+    initialized: bool = false;
+}
+
+ASSET_COOKER_SHADER: Asset_Cooker_Info : .{
+    create    = shader_processor_init,
+    free      = shader_processor_free,
+    cooker    = shader_processor_cook,
+    state     = null,
+    metaMode  = .NONE,
+};
+
+ASSET_COOKER_MODEL: Asset_Cooker_Info : .{
+    create    = null,
+    free      = null,
+    cooker    = model_processor_cook,
+    state     = null,
+    metaMode  = .NONE,
+};
+
+ASSET_COOKER_TEXTURE: Asset_Cooker_Info : .{
+    create    = null,
+    free      = null,
+    cooker    = texture_processor_cook,
+    state     = null,
+    metaMode  = .OPTIONAL,
+};
+
+get_asset_cookers :: () -> Table(string, *Asset_Cooker_Info)
+{
+    table: Table(string, *Asset_Cooker_Info);
+
+    table_add(*table, "png",   *ASSET_COOKER_TEXTURE);
+    table_add(*table, "jpg",   *ASSET_COOKER_TEXTURE);
+
+    table_add(*table, "slang", *ASSET_COOKER_SHADER);
+
+    table_add(*table, "gltf",  *ASSET_COOKER_MODEL);
+    table_add(*table, "glb",   *ASSET_COOKER_MODEL);
+
+    return table;
+};
+
+IGNORE_EXTENSIONS :: string.["meta"];
 
 printCodegenDebug := false;
 codegenInfo: struct
@@ -48,12 +111,10 @@ build :: ()
     rootOptions := get_build_options();
 
     make_directory_if_it_does_not_exist(SETUP_DIR);
-    // defer delete_directory(SETUP_DIR);
+    defer delete_directory(SETUP_DIR);
 
     if array_find(rootOptions.compile_time_command_line, "-setup")
         do_initial_setup();
-
-    shouldGenerateTrenchbroom := array_find(rootOptions.compile_time_command_line, "-gen_tb");
 
     w := compiler_create_workspace("Tremble");
 
@@ -66,21 +127,29 @@ build :: ()
     options.output_path            = OUTPUT_DIR;
     options.intermediate_path      = INTERMEDIATE_DIR;
 
-    isDist := array_find(rootOptions.compile_time_command_line, "-dist");
-    memDbg := array_find(rootOptions.compile_time_command_line, "-memdbg");
-    cleanCook := array_find(rootOptions.compile_time_command_line, "-clean_cook");
-    cleanBin := array_find(rootOptions.compile_time_command_line, "-clean_bin");
+    genTB             := array_find(rootOptions.compile_time_command_line, "-gen_tb");
+    isDist            := array_find(rootOptions.compile_time_command_line, "-dist");
+    memDbg            := array_find(rootOptions.compile_time_command_line, "-memdbg");
+    cleanCook         := array_find(rootOptions.compile_time_command_line, "-clean_cook");
+    cleanBin          := array_find(rootOptions.compile_time_command_line, "-clean_bin");
+    printCodegenDebug  = array_find(rootOptions.compile_time_command_line, "-codegendbg");
+
+    if array_find(rootOptions.compile_time_command_line, "-clean")
+    {
+        cleanCook = true;
+        cleanBin = true;
+    }
+
     #if #exists(JAILS_DIAGNOSTICS_BUILD)
         withTests := true;
     else
         withTests := array_find(rootOptions.compile_time_command_line, "-test");
-    printCodegenDebug = array_find(rootOptions.compile_time_command_line, "-codegendbg");
-
+    
     if cleanCook
     {
         print_color("Cleaning cooked assets...\n", color = Console_Color.WHITE);
         delete_directory(COOKED_CONTENT_DIR);
-        file_delete("Build/AssetCookTimes.bin");
+        file_delete(COOK_TIMES_FILE);
     }
 
     if !array_find(rootOptions.compile_time_command_line, "-skip_cook")
@@ -121,11 +190,11 @@ build :: ()
 
     // Add static defines here. As it starts the build, we can no longer set 
     // Build_Options from this point on.
-    add_build_string(tprint("DIST :: %;", isDist), w);
-    add_build_string(tprint("DEBUG_MEMORY :: %;", memDbg), w);
-    add_build_string(tprint("WITH_TESTS :: %;", withTests), w);
+    add_build_string(tprint("DIST          :: %;", isDist), w);
+    add_build_string(tprint("DEBUG_MEMORY  :: %;", memDbg), w);
+    add_build_string(tprint("WITH_TESTS    :: %;", withTests), w);
     add_build_string(tprint("CODEGEN_DEBUG :: %;", printCodegenDebug), w);
-    add_build_string(tprint("JAILS :: %;", #exists(JAILS_DIAGNOSTICS_BUILD)), w);
+    add_build_string(tprint("JAILS         :: %;", #exists(JAILS_DIAGNOSTICS_BUILD)), w);
 
     // Ok, now we can add all the Jai files.
     add_build_file("Source/Main.jai", w);
@@ -323,33 +392,42 @@ cook_assets :: (clean: bool)
 
     make_directory_if_it_does_not_exist(COOKED_CONTENT_DIR);
 
-    // Init slang for shaders before we start cooking.
-    // This takes like, 50ms btw!
-    slangSession: *IGlobalSession;
-    slang_createGlobalSession(SLANG_API_VERSION, *slangSession);
-    defer ISlangUnknown_release(slangSession);
-
     Data :: struct
     {
-        cookTimes:    *Table(u64, s64);
-        slangSession: *IGlobalSession;
+        assetCookers: Table(string, *Asset_Cooker_Info);
+        cookInfo: Asset_Cook_Info;
+        cookTimes: *Table(u64, s64);
+    }
+    data: Data = .{ get_asset_cookers(), .{}, *cookTimes };
+
+    for data.assetCookers
+    {
+        if !it.initialized && it.create != null
+        {
+            it.state = it.create();
+            it.initialized = true;
+        }
     }
 
-    data: Data = .{ *cookTimes, slangSession };
+    defer
+    {
+        for data.assetCookers
+            if it.initialized && it.free != null
+                it.free(it.state);
+        table_reset(*data.assetCookers);
+    }
 
     visit_files("Content", true, *data, (info: *File_Visit_Info, data: *Data) {
         assetBegin := current_time_monotonic();
  
         ext := path_extension(info.full_name);
-
         if array_find(IGNORE_EXTENSIONS, ext)
             return;
 
         print_color("Processing '%'... ", info.full_name, color = Console_Color.WHITE);
 
-        modTimeSecs := to_seconds(info.modification_time);
-
         hash := native_XXH32(info.full_name.data, xx info.full_name.count, 123);
+        modTimeSecs := to_seconds(info.modification_time);
         found, cookTime := table_find(data.cookTimes, hash);
         if found && cookTime == modTimeSecs
         {
@@ -358,40 +436,51 @@ cook_assets :: (clean: bool)
             return;
         }
 
-        success := true;
-        error: string;
-
         _, _, relativePath := split_from_left(info.full_name, #char "/");
+        outPath := tprint("%/%", COOKED_CONTENT_DIR, relativePath);
+        outPath = path_strip_extension(outPath);
+        make_directory_if_it_does_not_exist(path_strip_filename(outPath));
 
-        if array_find(MODEL_EXTENSIONS, ext)
+        success := true;
+        found=, processor := table_find(*data.assetCookers, ext);
+        if found
         {
-            outPath := tprint("%/%", COOKED_CONTENT_DIR, path_ensure_extension(path_strip_extension(relativePath), MODEL_FORMAT));
-            make_directory_if_it_does_not_exist(path_strip_filename(outPath));
+            data.cookInfo.inPath  = info.full_name;
+            data.cookInfo.outPath = outPath;
+            data.cookInfo.meta    = .{};
+            data.cookInfo.hasMeta = false;
 
-            model: Model;
-            defer free_model(*model);
-
-            success, error = load_model(info.full_name, *model);
+            if processor.metaMode != .NONE
+            {
+                metaPath := tprint("%.%", info.full_name, "meta");
+                if file_exists(metaPath)
+                {
+                    success=, meta := json_parse_file(metaPath);
+                    if !success
+                        array_add(*data.cookInfo.errors, tprint("Failed to parse JSON meta file '%'", metaPath));
+                    else
+                    {
+                        data.cookInfo.hasMeta = true;
+                        data.cookInfo.meta = meta;
+                    }
+                }
+                else if processor.metaMode == .REQUIRED
+                {
+                    array_add(*data.cookInfo.errors, tprint("Meta file '%' is required but not found.", metaPath));
+                    success = false;
+                }
+            }
+            
             if success
-                success, error = export_model(*model, outPath);
-        }
-        else if array_find(SHADER_EXTENSIONS, ext)
-        {
-            outPath := tprint("%/%", COOKED_CONTENT_DIR, path_ensure_extension(path_strip_extension(relativePath), SHADER_FORMAT));
-            make_directory_if_it_does_not_exist(path_strip_filename(outPath));
-
-            success = cook_shader(data.slangSession, info.full_name, outPath);
+                success = processor.cooker(processor.state, *data.cookInfo);
         }
         else
         {
-            outPath := tprint("%/%", COOKED_CONTENT_DIR, relativePath);
-            make_directory_if_it_does_not_exist(path_strip_filename(outPath));
-
             // If it's anything else, then just copy it to the output directory.
             if !copy_file(info.full_name, outPath, true)
             {
                 success = false;
-                error = tprint("Failed to copy file from '%' to '%'", info.full_name, outPath);
+                array_add(*data.cookInfo.errors, tprint("Failed to copy file from '%' to '%'", info.full_name, outPath));
             }
         }
 
@@ -408,15 +497,13 @@ cook_assets :: (clean: bool)
             print_color(".\n", color = Console_Color.WHITE);
         }
 
-        for warnings
+        for data.cookInfo.warnings
             print_color("Warning: %\n", it, color = Console_Color.YELLOW);
-        for errors
+        for data.cookInfo.errors
             print_color("Error: %\n", it, color = Console_Color.RED);
-        if error.count > 0
-            print_color("Error: %\n", error, color = Console_Color.RED);
 
-        array_reset_keeping_memory(*warnings);
-        array_reset_keeping_memory(*errors);
+        array_reset_keeping_memory(*data.cookInfo.warnings);
+        array_reset_keeping_memory(*data.cookInfo.errors);
     });
 
     write_asset_cook_times(*cookTimes);
@@ -425,122 +512,6 @@ cook_assets :: (clean: bool)
     print_color("Asset cooking took ", color = Console_Color.WHITE);
     print_color("%ms", to_milliseconds(end - begin), color = Console_Color.GREEN);
     print_color(".\n\n", color = Console_Color.WHITE);
-}
-
-cook_shader :: (slang: *IGlobalSession, inputPath: string, outputPath: string) -> success: bool
-{
-    shaderFile: Shader_File;
-
-    targetDesc: TargetDesc;
-    targetDesc.format  = .SLANG_SPIRV;
-    targetDesc.profile = IGlobalSession_findProfile(slang, temp_c_string("glsl_460"));
-    
-    sessionDesc: SessionDesc;
-    sessionDesc.targets         = *targetDesc;
-    sessionDesc.targetCount     = 1;
-
-    SHADER_SEARCH_PATH          :: "Content/Shaders";
-    searchPath                  := SHADER_SEARCH_PATH;
-    sessionDesc.searchPaths     = *searchPath.data; // Static strings are null-terminated.
-    sessionDesc.searchPathCount = 1;
-
-    // List of compiler options here:
-    // https://docs.shader-slang.org/en/latest/external/slang/docs/user-guide/08-compiling.html#compiler-options
-    options: [..]CompilerOptionEntry;
-    defer array_free(options);
-    array_add(*options, .{ .EmitSpirvDirectly, .{ .Int, 1, 0, null, null } });
-    sessionDesc.compilerOptionEntries    = options.data;
-    sessionDesc.compilerOptionEntryCount = xx options.count;
-
-    session: *ISession;
-    result := IGlobalSession_createSession(slang, *sessionDesc, *session);
-    if result < 0
-    {
-        array_add(*errors, tprint("Failed to create slang session: %", to_string(slang_getLastInternalErrorMessage())));
-        return false;
-    }
-
-    moduleDiag: *IBlob;
-    module := ISession_loadModule(session, to_c_string(inputPath), *moduleDiag);
-    if moduleDiag != null
-    {
-        if module != null
-            array_add(*warnings, tprint("Slang emitted diagnostics: %", to_string(ISlangBlob_getBufferPointer(moduleDiag))));
-        else
-        {
-            array_add(*errors, tprint("Failed to load slang module: %", to_string(ISlangBlob_getBufferPointer(moduleDiag))));
-            return false;
-        }
-    }
-
-    components: [..]*IComponentType;
-    array_add(*components, module);
-
-    entryCount := IModule_getDefinedEntryPointCount(module);
-    for 0 .. entryCount - 1
-    {
-        entryPoint: *IEntryPoint;
-        IModule_getDefinedEntryPoint(module, it, *entryPoint);
-
-        epLayout := IComponentType_getLayout(entryPoint);
-        epReflection := spReflection_getEntryPointByIndex(xx epLayout, 0);
-
-        array_add(*shaderFile.stages, .{
-            stage = spReflectionEntryPoint_getStage(epReflection),
-            entryPoint = to_string(spReflectionEntryPoint_getName(epReflection))
-        });
-
-        array_add(*components, entryPoint);
-    }
-
-    composedProgram: *IComponentType;
-    composeDiag: *IBlob;
-    result = ISession_createCompositeComponentType(session, components.data, components.count, *composedProgram, *composeDiag);
-    if SLANG_FAILED(result)
-    {
-        if result >= 0
-            array_add(*warnings, tprint("Slang emitted diagnostics: %", to_string(ISlangBlob_getBufferPointer(composeDiag))));
-        else
-        {
-            array_add(*errors, tprint("Failed to compose shader: %", to_string(ISlangBlob_getBufferPointer(composeDiag))));
-            return false;
-        }
-    }
-
-    linkedProgram: *IComponentType;
-    linkDiag: *IBlob;
-    result = IComponentType_link(composedProgram, *linkedProgram, *linkDiag);
-    if SLANG_FAILED(result)
-    {
-        if result >= 0
-            array_add(*warnings, tprint("Slang emitted diagnostics: %", to_string(ISlangBlob_getBufferPointer(linkDiag))));
-        else
-        {
-            array_add(*errors, tprint("Failed to link shader: %", to_string(ISlangBlob_getBufferPointer(linkDiag))));
-            return false;
-        }
-    }
-
-    spirvBlob: *IBlob;
-    spirvDiag: *IBlob;
-    result = IComponentType_getTargetCode(linkedProgram, 0, *spirvBlob, *spirvDiag);
-    if SLANG_FAILED(result)
-    {
-        if result >= 0
-            array_add(*warnings, tprint("Slang emitted diagnostics: %", to_string(ISlangBlob_getBufferPointer(spirvDiag))));
-        else
-        {
-            array_add(*errors, tprint("Failed to get SPIR-V code from shader: %", to_string(ISlangBlob_getBufferPointer(spirvDiag))));
-            return false;
-        }
-    }
-
-    shaderFile.data.data = cast(*u8) ISlangBlob_getBufferPointer(spirvBlob);
-    shaderFile.data.count = cast(s64) ISlangBlob_getBufferSize(spirvBlob);
-
-    write_shader_file(outputPath, shaderFile);
-
-    return true;
 }
 
 has_note :: (notes: []*Code_Note, note: string) -> bool
@@ -666,13 +637,15 @@ do_codegen :: (w: Workspace, withTests: bool)
 }
 
 #load "Tools/AssetProcessors/ModelProcessor.jai";
-#load "Source/Render/ShaderFile.jai"; // For shader preprocessor.
+#load "Tools/AssetProcessors/ShaderProcessor.jai";
+#load "Tools/AssetProcessors/TextureProcessor.jai";
 
 #import "Basic";
 #import "Compiler";
 #import "File_Utilities";
 #import "File";
 #import "Hash_Table";
+#import "jaison";
 #import "Print_Color";
 #import "slang-jai";
 #import "String";

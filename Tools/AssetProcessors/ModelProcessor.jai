@@ -1,39 +1,57 @@
-load_model :: (path: string, outModel: *Model) -> success: bool, error: string
+model_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
 {
-    scene := aiImportFile(to_c_string(path), xx aiPostProcessSteps.Triangulate | aiPostProcessSteps.JoinIdenticalVertices);
+    outWithExtension := path_ensure_extension(info.outPath, MODEL_FORMAT);
+
+    scene := aiImportFile(to_c_string(info.inPath), xx aiPostProcessSteps.Triangulate | aiPostProcessSteps.JoinIdenticalVertices);
     defer aiReleaseImport(scene);
 
     if !scene || scene.mFlags & xx AI_SCENE_FLAGS_INCOMPLETE || !scene.mRootNode
-        return false, tprint("Assimp failed to load model '%': %", path, to_string(aiGetErrorString()));
-
-    if scene.mNumMeshes > MODEL_MAX_OBJECT_COUNT
-        return false, tprint("Model '%' has too many objects (%); maximum is %.", path, scene.mNumMeshes, MODEL_MAX_OBJECT_COUNT);
-    array_resize(*outModel.objects, scene.mNumMeshes);
-
-    for 0..scene.mNumMeshes - 1
     {
-        mesh := scene.mMeshes[it];
-        outMesh := *outModel.objects[it];
+        array_add(*info.errors, tprint("Assimp failed to load model '%': %", info.inPath, to_string(aiGetErrorString())));
+        return false;   
+    }
+    
+    if scene.mNumMeshes > MODEL_MAX_OBJECT_COUNT
+    {
+        array_add(*info.errors, tprint("Model '%' has too many objects (%); maximum is %.", info.inPath, scene.mNumMeshes, MODEL_MAX_OBJECT_COUNT));
+        return false;   
+    }
+
+    model: Model;
+    defer free_model(*model);
+    array_resize(*model.objects, scene.mNumMeshes);
+
+    for meshIndex : 0..scene.mNumMeshes - 1
+    {
+        mesh := scene.mMeshes[meshIndex];
+        outMesh := *model.objects[meshIndex];
 
         if mesh.mNumVertices > OBJECT_MAX_VERTEX_COUNT
-            return false, tprint("Object % of model '%' has too many vertices (%); maximum is %.", it, path, mesh.mNumVertices, OBJECT_MAX_VERTEX_COUNT);
+        {
+            array_add(*info.errors, tprint("Object % of model has too many vertices (%); maximum is %.", meshIndex, mesh.mNumVertices, OBJECT_MAX_VERTEX_COUNT));
+            return false;   
+        }
+
         if mesh.mNumFaces > OBJECT_MAX_INDEX_COUNT / 3
-            return false, tprint("Object % of model '%' has too many faces (%); maximum is %.", it, path, mesh.mNumFaces, OBJECT_MAX_INDEX_COUNT / 3);
+        {
+            array_add(*info.errors, tprint("Object % of model has too many faces (%); maximum is %.", meshIndex, mesh.mNumFaces, OBJECT_MAX_INDEX_COUNT / 3));
+            return false;   
+        }
 
         outMesh.materialIndex = mesh.mMaterialIndex;
 
         array_resize(*outMesh.vertices, mesh.mNumVertices);
         array_resize(*outMesh.indices, mesh.mNumFaces * 3);
 
-        for 0..mesh.mNumVertices - 1
+        for vertexIndex : 0..mesh.mNumVertices - 1
         {
-            vertex := mesh.mVertices[it];
-            outVertex := *outMesh.vertices[it];
+            vertex := mesh.mVertices[vertexIndex];
+            outVertex := *outMesh.vertices[vertexIndex];
 
             outVertex.position = .{vertex.x, vertex.y, vertex.z};
             if mesh.mNormals
             {
-                normal := mesh.mNormals[it];
+                normal := mesh.mNormals[vertexIndex];
                 outVertex.normal = .{normal.x, normal.y, normal.z};
             }
             else
@@ -41,27 +59,39 @@ load_model :: (path: string, outModel: *Model) -> success: bool, error: string
 
             if mesh.mTextureCoords[0]
             {
-                texCoord := mesh.mTextureCoords[0][it];
+                texCoord := mesh.mTextureCoords[0][vertexIndex];
                 outVertex.uv = .{texCoord.x, texCoord.y};
             }
             else
                 outVertex.uv = .{0.0, 0.0};
         }
 
-        for 0..mesh.mNumFaces - 1
+        for faceIndex : 0..mesh.mNumFaces - 1
         {
-            face := mesh.mFaces[it];
+            face := mesh.mFaces[faceIndex];
             if face.mNumIndices != 3
-                return false, tprint("Mesh % of model '%' has a non-triangular face at index %.", it, path, it);
+            {
+                array_add(*info.errors, tprint("Mesh % of model has a non-triangular face at index %.", meshIndex, faceIndex));
+                return false;
+            }
 
-            outMesh.indices[it * 3 + 0] = face.mIndices[0];
-            outMesh.indices[it * 3 + 1] = face.mIndices[1];
-            outMesh.indices[it * 3 + 2] = face.mIndices[2];
+            outMesh.indices[faceIndex * 3 + 0] = face.mIndices[0];
+            outMesh.indices[faceIndex * 3 + 1] = face.mIndices[1];
+            outMesh.indices[faceIndex * 3 + 2] = face.mIndices[2];
         }
     }
 
-    return true, "";
+    success, error := export_model(*model, outWithExtension);
+    if !success
+    {
+        array_add(*info.errors, tprint("Failed to export model: %", error));
+        return false;
+    }
+
+    return true;
 }
+
+MODEL_FORMAT :: "tmdl";
 
 #scope_file
 
