@@ -86,6 +86,25 @@ find_all_files :: (root: string, extension: string, exclude: []string) -> [..]st
     return data.output;
 }
 
+pascal_case_to_snake_case :: (input: string) -> output: string
+{
+    outputBuilder: String_Builder;
+    outputBuilder.allocator = temp;
+
+    for input {
+        if it >= #char "A" && it <= #char "Z"
+        {
+            if it_index != 0
+                append(*outputBuilder, #char "_");
+            append(*outputBuilder, to_lower(it));
+        }
+        else
+            append(*outputBuilder, it);
+    }
+
+    return builder_to_string(*outputBuilder);
+}
+
 #scope_file
 
 #import "Basic";

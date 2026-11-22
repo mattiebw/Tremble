@@ -104,26 +104,6 @@ PrimitiveEntity :: struct @Entity
     tint: Vector4 = .{1, 1, 1, 1};
 }
 
-Player :: struct @Entity
-{
-    using #as primEntity: PrimitiveEntity;
-
-    health: float64 = 100;
-
-    update = (e: *Entity, dt: float64)
-    {
-        using player := cast(*Player) e;
-        health -= 10 * dt;
-        log_core("Player health: %", player.health);
-    };
-
-    destroy = (e: *Entity)
-    {
-        using player := cast(*Player) e;
-        log_core("Player entity with ID % and % HP destroyed.", player.id, player.health);
-    };
-}
-
 // (Testing adding a lot of entity types to test the codegen and make sure it doesn't break.)
 
 TEST_ENTS_TEMPLATE :: #string END
@@ -136,8 +116,8 @@ END
 #insert #run -> string
 {
     builder: String_Builder;
-    for 1..100
-        append(*builder, tprint(TEST_ENTS_TEMPLATE, it));
+    // for 1..100
+    //     append(*builder, tprint(TEST_ENTS_TEMPLATE, it));
 
     return builder_to_string(*builder);
 };

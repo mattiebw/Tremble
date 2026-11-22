@@ -1,0 +1,12 @@
+{
+    "textures": [
+        {
+            "name": "albedo",
+            "path": "Content/Textures/monkey_albedo.png"
+        },
+        {
+            "name": "normal",
+            "path": "Content/Textures/monkey_normal.png"
+        }
+    ]
+}

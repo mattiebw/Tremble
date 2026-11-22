@@ -33,7 +33,11 @@ errors, warnings: [..]string;
 printCodegenDebug := false;
 codegenInfo: struct
 {
-    entityTypes: [..]Code_Struct;
+    entityTypes:  [..]Code_Struct;
+    assetTypes:   [..]Code_Struct;
+    assetLoaders: [..]Code_Procedure_Header;
+    tests:        [..]Code_Procedure_Header;
+    logSections:  [..]Code_Declaration;
 }
 
 #run build();
@@ -66,7 +70,10 @@ build :: ()
     memDbg := array_find(rootOptions.compile_time_command_line, "-memdbg");
     cleanCook := array_find(rootOptions.compile_time_command_line, "-clean_cook");
     cleanBin := array_find(rootOptions.compile_time_command_line, "-clean_bin");
-    withTests := array_find(rootOptions.compile_time_command_line, "-test");
+    #if #exists(JAILS_DIAGNOSTICS_BUILD)
+        withTests := true;
+    else
+        withTests := array_find(rootOptions.compile_time_command_line, "-test");
     printCodegenDebug = array_find(rootOptions.compile_time_command_line, "-codegendbg");
 
     if cleanCook
@@ -141,7 +148,7 @@ build :: ()
                 if msgPhase.phase == .TYPECHECKED_ALL_WE_CAN
                 {
                     hasDoneCodegen = true;
-                    do_codegen(w);
+                    do_codegen(w, withTests);
                 }
         }
     }
@@ -332,7 +339,7 @@ cook_assets :: (clean: bool)
 
     visit_files("Content", true, *data, (info: *File_Visit_Info, data: *Data) {
         assetBegin := current_time_monotonic();
-
+ 
         ext := path_extension(info.full_name);
 
         if array_find(IGNORE_EXTENSIONS, ext)
@@ -536,6 +543,16 @@ cook_shader :: (slang: *IGlobalSession, inputPath: string, outputPath: string) -
     return true;
 }
 
+has_note :: (notes: []*Code_Note, note: string) -> bool
+{
+    for notes
+    {
+        if it.text == note
+            return true;
+    }
+    return false;
+}
+
 handle_typechecked_message :: (msg: *Message_Typechecked)
 {
     for msg.structs
@@ -544,32 +561,112 @@ handle_typechecked_message :: (msg: *Message_Typechecked)
         code_struct := cast(*Code_Struct)it.expression;
 
         if array_find(code_struct.defined_type.notes, "Entity")
+        {
+            if printCodegenDebug
+                log("Found entity type: %", code_struct.defined_type.name);
             array_add(*codegenInfo.entityTypes, code_struct);
+        }
+        else if array_find(code_struct.defined_type.notes, "Asset")
+        {
+            if printCodegenDebug
+                log("Found asset type: %", code_struct.defined_type.name);
+            array_add(*codegenInfo.assetTypes, code_struct);
+        }
+    }
+
+    for msg.declarations
+    {
+        decl := cast(*Code_Declaration) it.expression;
+        if decl.type && decl.type.type == .STRUCT
+        {
+            s := cast(*Type_Info_Struct) decl.type;
+            if s.name != "Log_Section"
+                continue;
+            array_add(*codegenInfo.logSections, decl);
+        }
+    }
+
+    for msg.procedure_headers
+    {
+        assert(it.expression.kind == .PROCEDURE_HEADER);
+        code_proc := cast(*Code_Procedure_Header)it.expression;
+
+        if has_note(code_proc.notes, "AssetLoader")
+        {
+            if printCodegenDebug
+                log("Found asset loader: %", code_proc.name);
+            array_add(*codegenInfo.assetLoaders, code_proc);
+        }
+        else if has_note(code_proc.notes, "Test")
+        {
+            if printCodegenDebug
+                log("Found test: %", code_proc.name);
+            array_add(*codegenInfo.tests, code_proc);
+        }
     }
 }
 
-do_codegen :: (w: Workspace)
+do_codegen :: (w: Workspace, withTests: bool)
 {
     log("Starting codegen...");
 
-    entityTypesBuilder: String_Builder;
-    defer reset(*entityTypesBuilder);
-    append(*entityTypesBuilder, "Entity_Types :: Type.[\n");
-    append(*entityTypesBuilder, "    void,\n");
-    for codegenInfo.entityTypes
-        append(*entityTypesBuilder, tprint("    %, \n", it.defined_type.name));
-    append(*entityTypesBuilder, "];\n");
+    typesBuilder: String_Builder;
+    defer reset(*typesBuilder);
 
-    str := builder_to_string(*entityTypesBuilder);
+    append(*typesBuilder, "Entity_Types :: Type.[\n");
+    append(*typesBuilder, "    void,\n");
+    for codegenInfo.entityTypes
+        append(*typesBuilder, tprint("    %, \n", it.defined_type.name));
+    append(*typesBuilder, "];\n");
+
+    append(*typesBuilder, "Asset_Types :: Type.[\n");
+    for codegenInfo.assetTypes
+        append(*typesBuilder, tprint("    %, \n", it.defined_type.name));
+    append(*typesBuilder, "];\n");
+
+    append(*typesBuilder, "\nAsset_Loaders :: Asset_Loader.[\n");
+    for codegenInfo.assetLoaders
+        append(*typesBuilder, tprint("    %,\n", it.name));
+    append(*typesBuilder, "];\n");
+
+    if withTests
+    {
+        append(*typesBuilder, "\nTests :: Test_Info.[\n");
+        for codegenInfo.tests
+            append(*typesBuilder, tprint("    {name = \"%\", test = %},\n", it.name, it.name));
+        append(*typesBuilder, "];\n");
+    }
+
+    append(*typesBuilder, "\nLog_Sections :: *Log_Section.[\n");
+    for codegenInfo.logSections
+        append(*typesBuilder, tprint("    *%, \n", it.name));
+    append(*typesBuilder, "];\n");
+
+    for codegenInfo.logSections
+    {
+        TEMPLATE :: #string END
+        log_name           :: #bake_arguments tremble_log(section = *theSection);
+        log_name_box       :: #bake_arguments tremble_log_box(section = *theSection);
+        log_name_error     :: #bake_arguments tremble_log_error(section = *theSection);
+        log_name_error_box :: #bake_arguments tremble_log_error_box(section = *theSection);
+        END
+
+        _, _, right := split_from_right(it.name, #char "_");
+        s := replace(TEMPLATE, "name", to_lower_copy(right));
+        s = replace(s, "theSection", it.name);
+        add_build_string(s, w);
+    }
+
+    str := builder_to_string(*typesBuilder);
     add_build_string(str, w);
     if printCodegenDebug
-        log("Generated entity types code:\n% \n", str);
+        log("Generated types code:\n% \n", str);
 
     log("Codegen complete.");
 }
 
-#load "Tools/ModelProcessor.jai";
-#load "Source/Render/Shader.jai"; // For shader preprocessor.
+#load "Tools/AssetProcessors/ModelProcessor.jai";
+#load "Source/Render/ShaderFile.jai"; // For shader preprocessor.
 
 #import "Basic";
 #import "Compiler";

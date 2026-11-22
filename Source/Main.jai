@@ -13,6 +13,16 @@
 //  - Loads all the other source files
 //
 
+#placeholder Log_Sections;
+
+LONGEST_LOG_SECTION_NAME :: #run -> int
+{
+    longest := 0;
+    for Log_Sections
+        longest = max(longest, it.name.count);
+    return longest;
+};
+
 GameArgs :: struct
 {
     test         := false;
@@ -51,9 +61,9 @@ main :: ()
         return;
     }
 
-    log("TREMBLE.");
+    log_core("TREMBLE.");
     #if DEBUG_MEMORY
-        log("DEBUG_MEMORY is true; memory debugging is active. Performance will be worse.");
+        log_core("DEBUG_MEMORY is true; memory debugging is active. Performance will be worse.");
 
     // Seed the random number generator with the current time.
     newSeed := cast(S128) current_time_consensus();
@@ -85,29 +95,43 @@ main :: ()
     array_reset(*g_FreeArgs);
 
     #if DEBUG_MEMORY {
-        log("Checking for memory leaks...");
+        log_core("Checking for memory leaks...");
         report := make_leak_report();
         for report.sorted_summaries
-            log("Summary %: %", it_index, it.*);
+            log_core_error("Summary %: %", it_index, it.*);
         log_leak_report(report);
     }
 }
+
+SPACES :: "                                                      "; // A bunch of spaces that we can use for padding in log messages.
 
 tremble_logger :: (message: string, data: *void, info: Log_Info) 
 {
     if !message then return;
 
+    // Temporarily set the logger to the default logger, so that we don't get infinite recursion if one of the functions we call here logs a message.
+    context.logger = runtime_support_default_logger;
+
     to_standard_error := (info.common_flags & .ERROR) != 0;
 
-    if message[message.count-1] != #char "\n" {
-        write_strings(message, "\n", to_standard_error = to_standard_error);
-    } else {
-        write_string(message, to_standard_error = to_standard_error);
+    msg := message;
+    if info.section != null
+        msg = tprint("%:% %", info.section.name, string.{data = SPACES.data, count = min(LONGEST_LOG_SECTION_NAME - info.section.name.count, SPACES.count)}, message);
+
+    print_color(msg, to_standard_error = to_standard_error, color = ifx to_standard_error then .RED else .WHITE);
+    if msg[message.count-1] != #char "\n"
+        write_string("\n", to_standard_error = to_standard_error);
+
+    if (info.user_flags & xx Game_Log_Flags.SHOW_MSG_BOX) != 0
+    {
+        SDL_ShowSimpleMessageBox(
+            xx (ifx to_standard_error then SDL_MESSAGEBOX_ERROR else SDL_MESSAGEBOX_INFORMATION),
+            "TREMBLE",
+            msg.data,
+            ifx data then (cast(*Game)data).window else null);
     }
 
-    if (info.user_flags & xx Game_Log_Flags.SHOW_MSG_BOX) != 0 {
-        SDL_ShowSimpleMessageBox(xx (ifx to_standard_error then SDL_MESSAGEBOX_ERROR else SDL_MESSAGEBOX_INFORMATION), "TREMBLE", to_c_string(message), ifx data then (cast(*Game)data).window else null);
-    }
+    context.logger = tremble_logger;
 }
 
 // Various log functions that are shorthands for some fairly verbose calls to log().
@@ -120,10 +144,14 @@ tremble_log_error_box :: #bake_arguments log_to_bake(flags = Log_Flags.ERROR, us
 #load "Core/Game.jai";
 #load "Core/Input.jai";
 
+#load "Asset/Asset.jai";
+
 #load "Render/Render.jai";
 #load "Render/Shader.jai";
+#load "Render/ShaderFile.jai";
 #load "Render/Model.jai";
 #load "Render/Mesh.jai";
+#load "Render/Texture.jai";
 
 #load "World/Entity.jai";
 #load "World/World.jai";
@@ -141,3 +169,4 @@ tremble_log_error_box :: #bake_arguments log_to_bake(flags = Log_Flags.ERROR, us
 
 #import "Basic"()(MEMORY_DEBUGGER=DEBUG_MEMORY);
 #import "jai-sdl3";
+#import "Print_Color";

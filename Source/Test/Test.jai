@@ -1,13 +1,29 @@
-run_tests :: ()
-{
+#placeholder Tests;
 
+Test :: #type () -> bool;
+
+Test_Info :: struct
+{
+    name: string;
+    test: Test;
 }
 
-test_test :: () -> bool @Test
+run_tests :: ()
+{
+    for Tests
+    {
+        log_test("Running test: %", it.name);
+        success := it.test();
+        if !success
+            log_test_error_box("Test failed: %", it.name);
+    }
+}
+
+test_test :: () -> bool
 {
     #import "Random";
     return random_get_zero_to_one_new() > 0.5;
-}
+} @Test
 
 LOG_SECTION_TEST := Log_Section.{name = "Test"};
 

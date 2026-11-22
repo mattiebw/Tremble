@@ -16,18 +16,16 @@ Game :: struct
     fpsTimer: float;
 
     world: World;
-
-    // Test stuff
-    monkeyModel: Model;
-    monkeyMeshes: [..]Mesh;
-    testShader: Shader;
 }
+
+g_Game: *Game;
 
 HELP_TRIGGERS :: string.["-help", "-HELP", "-?"];
 
 init_game :: (using game: *Game) -> bool
 {
     log_core("Initializing TREMBLE.");
+    g_Game = game;
 
     if !init_network()
         return false;
@@ -68,6 +66,8 @@ init_game :: (using game: *Game) -> bool
         return false;
     }
 
+    load_assets();
+
     // All initialization was successful, so we can now show the window.
     SDL_ShowWindow(window);
 
@@ -75,21 +75,6 @@ init_game :: (using game: *Game) -> bool
     fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
 
     running = true;
-
-    success, testShader = load_shader("Content/Shaders/Test.tsh");
-    if !success
-    {
-        log_render_error("Failed to load test shader.");
-        return false;
-    }
-
-    success=, error := load_model(*monkeyModel, "Content/Models/Suzanne.tmdl");
-    if !success
-    {
-        log_core_error_box("Failed to load monkey model: %", error);
-        return false;
-    }
-    monkeyMeshes = load_meshes_from_model(*monkeyModel);
 
     player := cast(*Player) new_entity_in_container_by_kind(*world.entities, .Player);
     log_core("Created player entity with ID % and health %", player.id, player.health);
@@ -197,14 +182,11 @@ render_game :: (using game: *Game)
 
 shutdown_game :: (using game: *Game)
 {
-    log("Shutting down TREMBLE.");
+    log_core("Shutting down TREMBLE.");
 
     destroy_world(*world);
 
-    for monkeyMeshes
-        free_mesh(*it);
-    free(monkeyMeshes.data);
-    free_model(*monkeyModel);
+    unload_assets();
 
     shutdown_renderer(*renderer);
 
@@ -224,11 +206,6 @@ DT_SAMPLES :: 120;
 PRINT_FPS_EVERY_N_SECONDS :: 1.0;
 
 LOG_SECTION_CORE := Log_Section.{name = "Core"};
-
-log_core           :: #bake_arguments tremble_log(section = *LOG_SECTION_CORE);
-log_core_box       :: #bake_arguments tremble_log_box(section = *LOG_SECTION_CORE);
-log_core_error     :: #bake_arguments tremble_log_error(section = *LOG_SECTION_CORE);
-log_core_error_box :: #bake_arguments tremble_log_error_box(section = *LOG_SECTION_CORE);
 
 #scope_file
 

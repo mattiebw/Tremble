@@ -10,3 +10,6 @@
 [submodule "Modules/JaiSteamworks"]
 	path = Modules/JaiSteamworks
 	url = https://github.com/kujukuju/JaiSteamworks.git
+[submodule "Modules/jaison"]
+	path = Modules/jaison
+	url = https://github.com/rluba/jaison
