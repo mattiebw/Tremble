@@ -9,9 +9,23 @@ Asset_Load_Info :: struct
 
 Asset_Loader :: #type (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool;
 
+Asset_Ref :: struct(Asset_Type: Type)
+{
+    union
+    {
+        id:    u64;         // Used before the asset is loaded, and to reference the asset in a serialized format.
+        asset: *Asset_Type; // Used at runtime, after the asset has been loaded.
+    }
+}
+
+operator ! :: inline (ref: Asset_Ref) -> bool
+{
+    return ref.asset == null;
+}
+
 Asset :: struct @Asset
 {
-    name: string;
+    id: u64;
 }
 
 ModelAsset :: struct @Asset
@@ -23,6 +37,8 @@ ModelAsset :: struct @Asset
 TextureAsset :: struct @Asset
 {
     using #as asset: Asset;
+
+    texture: Texture;
 }
 
 ImageAsset :: struct @Asset
@@ -43,8 +59,8 @@ ShaderAsset :: struct @Asset
 MaterialAsset :: struct @Asset
 {
     using #as asset: Asset;
-    shader: *ShaderAsset;
-    textures: [..]*TextureAsset;
+    shader: Asset_Ref(ShaderAsset);
+    textures: [..]Asset_Ref(TextureAsset);
 }
 
 #insert #run -> string
@@ -57,7 +73,7 @@ MaterialAsset :: struct @Asset
         withoutSuffix := ifx ends_with(assetTypeSnake, "_asset") then slice(assetTypeSnake, 0, assetTypeSnake.count - 6) else assetTypeSnake;
         #if CODEGEN_DEBUG
             log_core("Generating asset loader for type: % (snake_case: %, without suffix: %)", it, assetTypeSnake, withoutSuffix);
-        append(*builder, tprint("g_%s: Table(string, %);", assetTypeSnake, it));
+        append(*builder, tprint("g_%s: Table(u64, %);", assetTypeSnake, it));
     }
 
     str := builder_to_string(*builder);
@@ -92,6 +108,19 @@ load_assets :: ($ContentDir: string = "Content")
     });
 }
 
+resolve_asset_ref :: ($T: Type, ref: *Asset_Ref(T)) -> *T
+{
+    if ref.id != 0 && ref.asset == null
+    {
+        asset := get_asset(T, );
+        if !asset
+            log_core_error("Failed to resolve asset reference for type % with id %", T, ref.id);
+        ref.asset = asset;
+    }
+
+    return ref.asset;
+}
+
 unload_assets :: ()
 {
     #insert #run -> string
@@ -112,15 +141,20 @@ unload_assets :: ()
     };
 }
 
-get_asset :: ($T: Type, name: string) -> *T
+get_asset_from_path :: ($T: Type, path: string) -> Asset_Ref(T) #expand
+{
+    return get_asset(T, native_XXH64(path.data, xx path.count, ASSET_HASH_SEED));
+}
+
+get_asset :: ($T: Type, id: u64) -> Asset_Ref(T)
 {
     #insert #run -> string
     {
         TEMPLATE :: #string END
-        asset := table_find_pointer(*g_(n)s, name);
+        asset := table_find_pointer(*g_(n)s, id);
         if !asset
-            log_core_error("Asset of type % with name '%' not found", T, name);
-        return asset;
+            log_core_error("Asset of type % with id % not found", T, id);
+        return .{asset = asset};
         END
 
         out := replace(TEMPLATE, "(n)", pascal_case_to_snake_case(tprint("%", T)));
@@ -130,12 +164,19 @@ get_asset :: ($T: Type, name: string) -> *T
     };
 }
 
-add_asset :: (name: string, asset: *$T)
+add_asset_with_path :: (path: string, asset: *$T) #expand
+{
+    id := native_XXH64(path.data, xx path.count, ASSET_HASH_SEED);
+    asset.id = id;
+    add_asset(id, asset);
+}
+
+add_asset :: (id: u64, asset: *$T)
 {
     #insert #run -> string
     {
         TEMPLATE :: #string END
-        table_add(*g_%s, name, asset);
+        table_add(*g_%s, id, asset);
         END
 
         out := tprint(TEMPLATE, pascal_case_to_snake_case(tprint("%", T)));
@@ -149,6 +190,15 @@ process_texture :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: boo
 {
     if path_extension(loadInfo.inPath) != "ttex"
         return false, false;
+
+    textureAsset: TextureAsset;
+    success := texture_load(loadInfo.inPath, *textureAsset.texture);
+    if !success
+    {
+        log_core_error("Failed to load texture: %", loadInfo.inPath);
+        return true, false;
+    }
+    add_asset_with_path(loadInfo.relPath, *textureAsset);
 
     return true, true;
 } @AssetLoader
@@ -169,7 +219,7 @@ process_image :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
     imageAsset.data.count = imageAsset.width * imageAsset.height * imageAsset.channels;
     log_core("Loaded image: % (width: %, height: %, channels: %, size: % bytes)", loadInfo.relPath, imageAsset.width, imageAsset.height, imageAsset.channels, imageAsset.data.count);
 
-    add_asset(loadInfo.relPath, *imageAsset);
+    add_asset_with_path(loadInfo.relPath, *imageAsset);
 
     return true, true;
 } @AssetLoader
@@ -179,7 +229,7 @@ process_shader :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
     if path_extension(loadInfo.inPath) != "tsh"
         return false, false;
 
-    success, shader := load_shader(loadInfo.inPath);
+    success, shader := shader_load_from_path(loadInfo.inPath);
     if !success
     {
         log_core_error("Failed to load shader: %", loadInfo.inPath);
@@ -202,7 +252,7 @@ process_model :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
         return true, false;
     }
 
-    add_asset(loadInfo.relPath, *model);
+    add_asset_with_path(loadInfo.relPath, *model);
 
     return true, true;
 } @AssetLoader
@@ -219,7 +269,7 @@ unload_model_asset :: (asset: *ModelAsset)
 
 unload_texture_asset :: (asset: *TextureAsset)
 {
-    // mware(@todo)
+    texture_free(*asset.texture);
 }
 
 unload_image_asset :: (asset: *ImageAsset)
@@ -229,13 +279,15 @@ unload_image_asset :: (asset: *ImageAsset)
 
 unload_shader_asset :: (asset: *ShaderAsset)
 {
-    free_shader(*asset.shader);
+    shader_free(*asset.shader);
 }
 
 unload_material_asset :: (asset: *MaterialAsset)
 {
     array_free(asset.textures);
 }
+
+ASSET_HASH_SEED :: 0x4D454F57; // hex for "MEOW"!
 
 #scope_file
 
@@ -246,3 +298,4 @@ unload_material_asset :: (asset: *MaterialAsset)
 #import "stb_image";
 #import "Utility";
 #import "String";
+#import "xxHash";

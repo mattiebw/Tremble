@@ -73,12 +73,12 @@ init_game :: (using game: *Game) -> bool
     SDL_ShowWindow(window);
 
     // Set the window icon to our game's icon.
-    image := get_asset(ImageAsset, GAME_ICON);
-    if !image || image.width <= 0 || image.height <= 0 || image.channels <= 0
+    image := get_asset_from_path(ImageAsset, GAME_ICON);
+    if !image || image.asset.width <= 0 || image.asset.height <= 0 || image.asset.channels <= 0
         log_core_error("Failed to load window icon: %", GAME_ICON);
     else
     {
-        icon := SDL_CreateSurfaceFrom(image.width, image.height, SDL_PixelFormat.RGBA32, image.data.data, image.width * image.channels);
+        icon := SDL_CreateSurfaceFrom(image.asset.width, image.asset.height, SDL_PixelFormat.RGBA32, image.asset.data.data, image.asset.width * image.asset.channels);
         if icon == null
             log_core_error("Failed to create window icon surface: %", to_string(SDL_GetError()));
         success = SDL_SetWindowIcon(window, icon);

@@ -34,8 +34,8 @@ init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
         return false;
     }
 
-    log_render("GL Vendor:  %", glGetString(GL_VENDOR));
-    log_render("GL Version: %", glGetString(GL_VERSION));
+    log_render("GL Vendor:  %", to_string(glGetString(GL_VENDOR)));
+    log_render("GL Version: %", to_string(glGetString(GL_VERSION)));
 
     success := SDL_GL_MakeCurrent(game.window, glContext);
     if !success

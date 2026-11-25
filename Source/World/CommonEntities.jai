@@ -2,7 +2,7 @@ PropEntity :: struct @Entity
 {
     using #as primEntity: PrimitiveEntity;
 
-    model: *Model;
+    model: Asset_Ref(ModelAsset);
 
     update = (e: *Entity, dt: float64)
     {

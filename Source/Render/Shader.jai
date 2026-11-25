@@ -16,18 +16,18 @@ slang_stage_to_gl_stage :: (stage: SlangStage) -> glStage: u32
     }
 }
 
-load_shader :: (path: string) -> success: bool, shader: Shader
+shader_load_from_path :: (path: string) -> success: bool, shader: Shader
 {
     success, shaderFile := parse_shader_file(path);
     if !success // No need to log as parse_shader_file should do that.
         return false, .{};
     defer free_shader_file(*shaderFile);
 
-    success=, shader := load_shader(*shaderFile);
+    success=, shader := shader_load(*shaderFile);
     return success, shader;
 }
 
-load_shader :: (shaderFile: *Shader_File) -> success: bool, shader: Shader 
+shader_load :: (shaderFile: *Shader_File) -> success: bool, shader: Shader 
 {
     shader: Shader;
 
@@ -140,7 +140,7 @@ load_shader :: (shaderFile: *Shader_File) -> success: bool, shader: Shader
     return true, shader;
 }
 
-free_shader :: (shader: *Shader)
+shader_free :: (shader: *Shader)
 {
     if shader.programId != 0
         glDeleteProgram(shader.programId);

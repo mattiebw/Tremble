@@ -22,8 +22,15 @@ texture_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: boo
         }
     }
 
+    path := path_strip_filename(info.outPath);
+    make_directory_if_it_does_not_exist(path, true);
+
     outWithExtension := path_ensure_extension(info.outPath, ifx isImage then IMAGE_FORMAT else TEXTURE_FORMAT);
-    copy_file(info.inPath, outWithExtension);
+    if !copy_file(info.inPath, outWithExtension)
+    {
+        array_add(*info.errors, tprint("Failed to copy texture '%' to '%'", info.inPath, outWithExtension));
+        return false;
+    }
 
     return true;
 }

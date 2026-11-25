@@ -7,8 +7,10 @@
         "memcpy",
         "Metaprogram",
         "mware",
+        "RGBA",
         "scancode",
         "SDLK",
+        "stbi",
         "Steamworks",
         "tprint",
         "Trenchbroom"
