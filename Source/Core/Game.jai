@@ -20,6 +20,7 @@ Game :: struct
 
 g_Game: *Game;
 
+GAME_ICON     :: "Textures/Icon";
 HELP_TRIGGERS :: string.["-help", "-HELP", "-?"];
 
 init_game :: (using game: *Game) -> bool
@@ -70,6 +71,21 @@ init_game :: (using game: *Game) -> bool
 
     // All initialization was successful, so we can now show the window.
     SDL_ShowWindow(window);
+
+    // Set the window icon to our game's icon.
+    image := get_asset(ImageAsset, GAME_ICON);
+    if !image || image.width <= 0 || image.height <= 0 || image.channels <= 0
+        log_core_error("Failed to load window icon: %", GAME_ICON);
+    else
+    {
+        icon := SDL_CreateSurfaceFrom(image.width, image.height, SDL_PixelFormat.RGBA32, image.data.data, image.width * image.channels);
+        if icon == null
+            log_core_error("Failed to create window icon surface: %", to_string(SDL_GetError()));
+        success = SDL_SetWindowIcon(window, icon);
+        if !success
+            log_core_error("Failed to set window icon: %", to_string(SDL_GetError()));
+        SDL_DestroySurface(icon);
+    }
 
     // Re-sync our fullscreen flag, in case of failure to set fullscreen or if the user specified fullscreen as a command line argument.
     fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
