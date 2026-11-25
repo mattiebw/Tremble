@@ -2,11 +2,11 @@
     "textures": [
         {
             "name": "albedo",
-            "path": "Content/Textures/monkey_albedo.png"
+            "path": "Textures/Suzanne/Albedo"
         },
         {
             "name": "normal",
-            "path": "Content/Textures/monkey_normal.png"
+            "path": "Textures/Suzanne/Normal"
         }
     ]
 }
