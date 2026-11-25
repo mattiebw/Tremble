@@ -224,6 +224,13 @@ build :: ()
 
     compiler_end_intercept(w);
     log("Compilation complete.");
+
+    #if OS == .WINDOWS
+    {
+        log("Setting Windows resources...");
+        Windows_Resources :: #import "Windows_Resources";
+        Windows_Resources.set_icon_by_filename(tprint("%/%.exe", OUTPUT_DIR, EXE_NAME), "Tremble.ico");
+    }
 }
 
 do_initial_setup :: ()
