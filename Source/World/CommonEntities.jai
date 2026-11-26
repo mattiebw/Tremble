@@ -17,7 +17,7 @@ PropEntity :: struct @Entity
 
         for *prop.model.asset.meshes
         {
-            draw_mesh(renderer, it, *prop.transform, null);
+            draw_mesh(renderer, it, *prop.transform, prop.material.asset);
         }
     };
 }
