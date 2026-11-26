@@ -1,6 +1,7 @@
 Mesh :: struct
 {
     vao, vbo, ebo: u32;
+    indexCount: u32;
 }
 
 load_meshes_from_model :: (model: *Model) -> meshes: [..]Mesh
@@ -10,6 +11,7 @@ load_meshes_from_model :: (model: *Model) -> meshes: [..]Mesh
     for model.objects
     {
         mesh := array_add(*out);
+        mesh.indexCount = xx it.indices.count;
 
         glGenVertexArrays(1, *mesh.vao);
         glGenBuffers(1, *mesh.vbo);

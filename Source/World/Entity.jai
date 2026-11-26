@@ -93,7 +93,25 @@ Transform :: struct
 {
     position: Vector3;
     rotation: Vector3;
-    scale:    Vector3;
+    scale:    Vector3 = .{1, 1, 1};
+}
+
+transform_forward :: (t: *Transform) -> Vector3
+{
+    m := rotation_matrix(Matrix3, euler_to_quaternion(t.rotation));
+    return .{-m._13, -m._23, -m._33};
+}
+
+transform_right :: (t: *Transform) -> Vector3
+{
+    m := rotation_matrix(Matrix3, euler_to_quaternion(t.rotation));
+    return .{m._11, m._21, m._31};
+}
+
+transform_up :: (t: *Transform) -> Vector3
+{
+    m := rotation_matrix(Matrix3, euler_to_quaternion(t.rotation));
+    return .{m._12, m._22, m._32};
 }
 
 PrimitiveEntity :: struct @Entity

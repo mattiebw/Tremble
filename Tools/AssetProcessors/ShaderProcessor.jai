@@ -48,7 +48,9 @@ shader_processor_cook :: (cookerState: *void, info: *Asset_Cook_Info) -> success
     // https://docs.shader-slang.org/en/latest/external/slang/docs/user-guide/08-compiling.html#compiler-options
     options: [..]CompilerOptionEntry;
     defer array_free(options);
-    array_add(*options, .{ .EmitSpirvDirectly, .{ .Int, 1, 0, null, null } });
+    array_add(*options, .{ .EmitSpirvDirectly,  .{ .Int, 1, 0, null, null } });
+    array_add(*options, .{ .MatrixLayoutColumn, .{ .Int, 1, 0, null, null } });
+    array_add(*options, .{ .MatrixLayoutRow,    .{ .Int, 0, 0, null, null } });
     sessionDesc.compilerOptionEntries    = options.data;
     sessionDesc.compilerOptionEntryCount = xx options.count;
 
@@ -59,7 +61,7 @@ shader_processor_cook :: (cookerState: *void, info: *Asset_Cook_Info) -> success
         array_add(*info.errors, tprint("Failed to create slang session: %", to_string(slang_getLastInternalErrorMessage())));
         return false;
     }
-    
+
     moduleDiag: *IBlob;
     module := ISession_loadModule(session, to_c_string(info.inPath), *moduleDiag);
     if moduleDiag != null

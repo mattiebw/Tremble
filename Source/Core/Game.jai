@@ -68,6 +68,8 @@ init_game :: (using game: *Game) -> bool
     }
 
     load_assets();
+    resolve_assets();
+    load_default_assets(*renderer);
 
     // All initialization was successful, so we can now show the window.
     SDL_ShowWindow(window);
@@ -93,7 +95,9 @@ init_game :: (using game: *Game) -> bool
     running = true;
 
     player := cast(*Player) new_entity_in_container_by_kind(*world.entities, .Player);
-    log_core("Created player entity with ID % and health %", player.id, player.health);
+    monkey := cast(*PropEntity) new_entity_in_container(*world.entities, PropEntity);
+    monkey.model = get_asset_from_path(ModelAsset, "Models/Suzanne");
+    // log_core("Created player entity with ID % and health %", player.id, player.health);
 
     return true;
 }
@@ -124,6 +128,7 @@ run_game :: (using game: *Game)
 update_game :: (using game: *Game)
 {
     SteamAPI_RunCallbacks();
+    update_input();
 
     event: SDL_Event;
     while SDL_PollEvent(*event)
@@ -161,7 +166,7 @@ update_game :: (using game: *Game)
         }
     }
 
-    update_input();
+    update_mouse_delta();
 
     end := current_time_monotonic();
     deltaTime = to_float64_seconds(end - lastFrameEnd);

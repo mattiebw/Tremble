@@ -1,8 +1,9 @@
 PropEntity :: struct @Entity
 {
-    using #as primEntity: PrimitiveEntity;
+    using #as  primEntity: PrimitiveEntity;
 
-    model: Asset_Ref(ModelAsset);
+    model:    Asset_Ref(ModelAsset);
+    material: Asset_Ref(MaterialAsset);
 
     update = (e: *Entity, dt: float64)
     {
@@ -12,8 +13,12 @@ PropEntity :: struct @Entity
 
     render = (e: *Entity, renderer: *Renderer)
     {
-        using prop := cast(*PropEntity) e;
-        
+        prop := cast(*PropEntity) e;
+
+        for *prop.model.asset.meshes
+        {
+            draw_mesh(renderer, it, *prop.transform, null);
+        }
     };
 }
 
@@ -28,8 +33,36 @@ Player :: struct @Entity
     {
         using player := cast(*Player) e;
         health -= 10 * dt;
-        g_Game.renderer.camera = *camera;
-        // log_core("Player health: %", player.health);
+
+        if key_is_pressed_this_frame(.E)
+            lock_mouse(false);
+        else if mouse_button_pressed_this_frame(SDL_BUTTON_LEFT)
+            lock_mouse(true);
+
+        delta := mouse_delta();
+        player.transform.rotation.y += -delta.x * 0.02; // mware(@todo): sens
+        player.transform.rotation.x += -delta.y * 0.02;
+        // log_core("Player rotation: %", player.transform.rotation);
+
+        if key_is_pressed(.W)
+            player.transform.position += transform_forward(*transform) * (5.0 * dt);
+        if key_is_pressed(.S)
+            player.transform.position -= transform_forward(*transform) * (5.0 * dt);
+        if key_is_pressed(.D)
+            player.transform.position += transform_right(*transform) * (5.0 * dt);
+        if key_is_pressed(.A)
+            player.transform.position -= transform_right(*transform) * (5.0 * dt);
+
+        if key_is_pressed(.SPACE)
+            player.transform.position.y += xx (5.0 * dt);
+        if key_is_pressed(.LSHIFT)
+            player.transform.position.y -= xx (5.0 * dt);
+
+        // log_core("Player position: %", player.transform.position);
+
+        camera.position = player.transform.position;
+        camera.rotation = player.transform.rotation;
+        set_camera(*g_Game.renderer, *player.camera);
     };
 
     destroy = (e: *Entity)

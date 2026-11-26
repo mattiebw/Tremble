@@ -4,7 +4,9 @@
         "Codegen",
         "gltf",
         "Initialise",
+        "jaison",
         "memcpy",
+        "memset",
         "Metaprogram",
         "mware",
         "RGBA",
@@ -12,6 +14,7 @@
         "SDLK",
         "stbi",
         "Steamworks",
+        "tmat",
         "tprint",
         "Trenchbroom"
     ]

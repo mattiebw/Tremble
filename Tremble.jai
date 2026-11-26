@@ -76,6 +76,14 @@ ASSET_COOKER_TEXTURE: Asset_Cooker_Info : .{
     metaMode  = .OPTIONAL,
 };
 
+ASSET_COOKER_MATERIAL: Asset_Cooker_Info : .{
+    create    = null,
+    free      = null,
+    cooker    = material_processor_cook,
+    state     = null,
+    metaMode  = .NONE,
+};
+
 get_asset_cookers :: () -> Table(string, *Asset_Cooker_Info)
 {
     table: Table(string, *Asset_Cooker_Info);
@@ -87,6 +95,8 @@ get_asset_cookers :: () -> Table(string, *Asset_Cooker_Info)
 
     table_add(*table, "gltf",  *ASSET_COOKER_MODEL);
     table_add(*table, "glb",   *ASSET_COOKER_MODEL);
+
+    table_add(*table, "mat",   *ASSET_COOKER_MATERIAL);
 
     return table;
 };
@@ -646,6 +656,7 @@ do_codegen :: (w: Workspace, withTests: bool)
 #load "Tools/AssetProcessors/ModelProcessor.jai";
 #load "Tools/AssetProcessors/ShaderProcessor.jai";
 #load "Tools/AssetProcessors/TextureProcessor.jai";
+#load "Tools/AssetProcessors/MaterialProcessor.jai";
 
 #import "Basic";
 #import "Compiler";

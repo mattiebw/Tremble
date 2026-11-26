@@ -105,9 +105,30 @@ pascal_case_to_snake_case :: (input: string) -> output: string
     return builder_to_string(*outputBuilder);
 }
 
+DegToRad :: (degrees: float) -> float #expand
+{
+    return degrees * (3.14159 / 180.0);
+}
+
+RadToDeg :: (radians: float) -> float #expand
+{
+    return radians * (180.0 / 3.14159);
+}
+
+DegToRad :: (vec: Vector3) -> Vector3 #expand
+{
+    return .{DegToRad(vec.x), DegToRad(vec.y), DegToRad(vec.z)};
+}
+
+RadToDeg :: (vec: Vector3) -> Vector3 #expand
+{
+    return .{RadToDeg(vec.x), RadToDeg(vec.y), RadToDeg(vec.z)};
+}
+
 #scope_file
 
 #import "Basic";
-#import "File";
 #import "File_Utilities";
+#import "File";
+#import "Math";
 #import "String";

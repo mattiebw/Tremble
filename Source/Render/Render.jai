@@ -1,18 +1,32 @@
 Renderer :: struct
 {
-    game: *Game;
-    glContext: SDL_GLContext;
-    camera: *Camera;
+    game:            *Game;
+    glContext:       SDL_GLContext;
+    currentMaterial: *MaterialAsset;
+    camera:          *Camera;
+    vpMatrix:        Matrix4;
+    transformsUBO:   GLuint;
+
+    // Test stuff
     hue: float;
+
+    // Default assets
+    defaultMaterial: Asset_Ref(MaterialAsset);
 }
 
 Camera :: struct
 {
-    position: Vector3;
-    rotation: Vector3;
-    fov: float;
-    nearPlane: float;
-    farPlane: float;
+    position:    Vector3;
+    rotation:    Vector3;
+    verticalFov: float = 60.0;
+    nearPlane:   float = 0.1;
+    farPlane:    float = 100.0;
+}
+
+Transforms :: struct
+{
+    mvp:   Matrix4 = Matrix4_Identity;
+    model: Matrix4 = Matrix4_Identity;
 }
 
 init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
@@ -52,8 +66,23 @@ init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
         gl_enable_debug_output(g_Args.glDebugBreak);
     }
 
+    // Create the transforms UBO
+    glGenBuffers(1, *transformsUBO);
+
     end := current_time_monotonic();
     log_render("OpenGL context creation took %ms.", to_milliseconds(end - now));
+
+    return true;
+}
+
+load_default_assets :: (using renderer: *Renderer) -> bool
+{
+    defaultMaterial = get_asset_from_path(MaterialAsset, "Materials/Default");
+    if !defaultMaterial
+    {
+        log_render_error("Failed to get default material.");
+        return false;
+    }
 
     return true;
 }
@@ -73,15 +102,45 @@ begin_frame :: (using renderer: *Renderer)
 
     glClearColor(r, g, b, 1.0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    glEnable(GL_DEPTH_TEST);
+}
+
+set_camera :: (using renderer: *Renderer, newCam: *Camera)
+{
+    camera = newCam;
+    proj := projection_matrix_from_camera(camera, g_Game);
+    vpMatrix = multiply(proj, view_matrix_from_camera(camera));
 }
 
 end_frame :: (using renderer: *Renderer)
 {
+    currentMaterial = null;
     SDL_GL_SwapWindow(game.window);
+}
+
+draw_mesh :: (using renderer: *Renderer, mesh: *Mesh, transform: *Transform, material: *MaterialAsset)
+{
+    bind_material(renderer, material);
+
+    tfs: Transforms;
+    tfs.model = transformation_matrix_from_transform(transform);
+    tfs.mvp   = vpMatrix * tfs.model;
+
+    // mware(@todo): this should not be hardcoded - shaders should have metadata that describes what index the transforms UBO is bound to.
+    // also, we should have a more generic way to do this
+    glNamedBufferData(transformsUBO, xx size_of(Transforms), *tfs, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, transformsUBO);
+
+    glBindVertexArray(mesh.vao);
+    glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, null);
 }
 
 shutdown_renderer :: (using renderer: *Renderer)
 {
+    if transformsUBO != 0
+        glDeleteBuffers(1, *transformsUBO);
+
     if glContext
     {
         SDL_GL_DestroyContext(glContext);
@@ -91,9 +150,14 @@ shutdown_renderer :: (using renderer: *Renderer)
 
 euler_to_quaternion :: (euler: Vector3) -> Quaternion
 {
-    half_pitch := euler.x * 0.5;
-    half_yaw   := euler.y * 0.5;
-    half_roll  := euler.z * 0.5;
+    ang := euler;
+    ang.x = DegToRad(euler.x);
+    ang.y = DegToRad(euler.y);
+    ang.z = DegToRad(euler.z);
+
+    half_pitch := ang.x * 0.5;
+    half_yaw   := ang.y * 0.5;
+    half_roll  := ang.z * 0.5;
 
     cos_pitch := cos(half_pitch);
     sin_pitch := sin(half_pitch);
@@ -111,19 +175,60 @@ euler_to_quaternion :: (euler: Vector3) -> Quaternion
     return q;
 }
 
-transformation_matrix_from_transform :: (transform: *Transform) -> Matrix4
+// Copied from glm: 
+// https://github.com/g-truc/glm/blob/6f14f4792a0cde5d0cf2c910506724d61cb95834/glm/gtx/euler_angles.inl#L605
+euler_to_rotation_matrix :: (euler: Vector3) -> Matrix4
 {
     out: Matrix4;
-    translate(*out, transform.position);
-    out = rotate(out, euler_to_quaternion(transform.rotation));
-    scale(*out, transform.scale);
+
+    cosYaw   := cos(euler.y);
+    sinYaw   := sin(euler.y);
+    cosPitch := cos(euler.x);
+    sinPitch := sin(euler.x);
+    cosRoll  := cos(euler.z);
+    sinRoll  := sin(euler.z);
+
+    out._11 = cosYaw * cosRoll + sinYaw * sinPitch * sinRoll;
+    out._12 = cosPitch * sinRoll;
+    out._12 = -sinYaw * cosRoll + cosYaw * sinPitch * sinRoll;
+    out._13 = 0.0;
+    out._21 = -cosYaw * sinRoll + sinYaw * sinPitch * cosRoll;
+    out._22 = cosPitch * cosRoll;
+    out._23 = sinYaw * sinRoll + cosYaw * sinPitch * cosRoll;
+    out._24 = 0.0;
+    out._31 = sinYaw * cosPitch;
+    out._32 = -sinPitch;
+    out._33 = cosYaw * cosPitch;
+    out._34 = 0.0;
+    out._41 = 0.0;
+    out._42 = 0.0;
+    out._43 = 0.0;
+    out._44 = 1.0;
+
     return out;
+}
+
+transformation_matrix_from_transform :: (transform: *Transform) -> Matrix4
+{
+    translation := make_translation_matrix4(transform.position);
+    rotation    := euler_to_rotation_matrix(DegToRad(transform.rotation));
+    scale       := make_scale_matrix4(transform.scale);
+    
+    return translation * rotation * scale;
+}
+
+view_matrix_from_camera :: (using camera: *Camera) -> Matrix4
+{
+    view := Matrix4_Identity;
+    view = rotate(view, conjugate(euler_to_quaternion(camera.rotation)));
+    view = translate(view, -camera.position);
+    return view;
 }
 
 projection_matrix_from_camera :: (using camera: *Camera, game: *Game) -> Matrix4
 {
     aspect := ifx game then cast(float) game.windowWidth / game.windowHeight else 16.0 / 9.0;
-    return make_projection_matrix(camera.fov, aspect, camera.nearPlane, camera.farPlane);
+    return make_projection_matrix(DegToRad(camera.verticalFov), aspect, camera.nearPlane, camera.farPlane, 0.0, 0.0, false);
 }
 
 LOG_SECTION_RENDER := Log_Section.{name = "Render"};
