@@ -148,5 +148,3 @@ shader_processor_cook :: (cookerState: *void, info: *Asset_Cook_Info) -> success
 SHADER_FORMAT :: "tsh";
 
 #scope_file
-
-#load "../../Source/Render/ShaderFile.jai"; // For shader preprocessor. Yuck!

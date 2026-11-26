@@ -2,6 +2,7 @@
     "cSpell.words": [
         "borderless",
         "Codegen",
+        "deserialise",
         "gltf",
         "Initialise",
         "jaison",
@@ -12,6 +13,7 @@
         "RGBA",
         "scancode",
         "SDLK",
+        "serialise",
         "stbi",
         "Steamworks",
         "tmat",

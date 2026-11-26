@@ -2,13 +2,13 @@
 // This will break if the struct is changed in any way, or if the program is run on a different architecture. 
 // Furthermore, we assume that the Asset_Refs are IDs and not pointers, we do no checks in serialize to ensure that, and we do not resolve the IDs.
 
-material_serialize :: (using material: *MaterialAsset, builder: *String_Builder)
+material_serialise :: (using material: *MaterialAsset, builder: *String_Builder)
 {
     append_raw(builder, MATERIAL_MAGIC);
     append(builder, xx material, xx size_of(MaterialAsset));
 }
 
-material_deserialize :: (using material: *MaterialAsset, data: *u8, size: s64) -> success: bool
+material_deserialise :: (using material: *MaterialAsset, data: *u8, size: s64) -> success: bool
 {
     MATERIAL_SIZE :: size_of(type_of(MATERIAL_MAGIC)) + size_of(MaterialAsset);
 
@@ -49,7 +49,8 @@ bind_material :: (using renderer: *Renderer, material: *MaterialAsset)
     renderer.currentMaterial = mat;
 }
 
-MATERIAL_MAGIC : u32 : 0x4D415454; // "MATT"
+MATERIAL_MAGIC     :  u32 : 0x4D415454; // "MATT"
+MATERIAL_EXTENSION :: "tmat";
 
 #scope_file;
 

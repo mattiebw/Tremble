@@ -95,6 +95,4 @@ MODEL_FORMAT :: "tmdl";
 
 #scope_file
 
-#load "../../Source/Render/Model.jai"; // Yuck.
-
 #import "assimp-jai";

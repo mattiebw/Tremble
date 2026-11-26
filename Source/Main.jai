@@ -155,6 +155,11 @@ tremble_log_error_box :: #bake_arguments log_to_bake(flags = Log_Flags.ERROR, us
 
 #load "Asset/Asset.jai";
 
+#if !DIST
+{
+    #load "Asset/Cooking/AssetCooking.jai";   
+}
+
 #load "Render/Render.jai";
 #load "Render/Shader.jai";
 #load "Render/ShaderFile.jai";

@@ -190,9 +190,14 @@ unload_assets :: ()
     };
 }
 
+HashAssetPath :: (path: string) -> u64 #expand
+{
+    return ifx path.count == 0 then 0 else native_XXH64(path.data, xx path.count, ASSET_HASH_SEED);
+}
+
 get_asset_from_path :: ($T: Type, path: string) -> Asset_Ref(T) #expand
 {
-    return get_asset(T, native_XXH64(path.data, xx path.count, ASSET_HASH_SEED));
+    return get_asset(T, HashAssetPath(path));
 }
 
 get_asset :: ($T: Type, id: u64) -> Asset_Ref(T)
@@ -216,7 +221,7 @@ get_asset :: ($T: Type, id: u64) -> Asset_Ref(T)
 add_asset_with_path :: (path: string, asset: *$T) #expand
 {
     // log("Registering asset of type % with path '%'", T, path);
-    id := native_XXH64(path.data, xx path.count, ASSET_HASH_SEED);
+    id := HashAssetPath(path);
     asset.id = id;
     add_asset(id, asset);
 }
@@ -329,7 +334,7 @@ process_material :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bo
     defer free(fileData);
 
     material: MaterialAsset;
-    success := material_deserialize(*material, fileData.data, fileData.count);
+    success := material_deserialise(*material, fileData.data, fileData.count);
     if !success
         return true, false;
 
