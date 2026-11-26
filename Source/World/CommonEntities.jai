@@ -42,6 +42,7 @@ Player :: struct @Entity
         delta := mouse_delta();
         player.transform.rotation.y += -delta.x * 0.02; // mware(@todo): sens
         player.transform.rotation.x += -delta.y * 0.02;
+        player.transform.rotation.x = clamp(player.transform.rotation.x, -89, 89);
         // log_core("Player rotation: %", player.transform.rotation);
 
         if key_is_pressed(.W)
