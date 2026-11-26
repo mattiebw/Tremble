@@ -105,6 +105,40 @@ pascal_case_to_snake_case :: (input: string) -> output: string
     return builder_to_string(*outputBuilder);
 }
 
+// helloThisIsATestLOL = Hello This Is A Test LOL
+// #run log("humanise_camel_case('helloThisIsATestLOL') = '%'", humanise_camel_case("helloThisIsATestLOL"));
+
+humanise_camel_case :: (input: string) -> output: string
+{
+    outputBuilder: String_Builder;
+    outputBuilder.allocator = temp;
+
+    justAddedSpace := false;
+    for input 
+    {
+        if it_index == 0
+        {
+            append(*outputBuilder, to_upper(it));
+            continue;
+        }
+
+        if it >= #char "A" && it <= #char "Z"
+        {
+            if !justAddedSpace || (it_index + 1 < input.count && input[it_index + 1] >= #char "a" && input[it_index + 1] <= #char "z")
+                append(*outputBuilder, #char " ");
+            append(*outputBuilder, to_upper(it));
+            justAddedSpace = true;
+        }
+        else
+        {
+            append(*outputBuilder, it);
+            justAddedSpace = false;
+        }
+    }
+
+    return builder_to_string(*outputBuilder);
+}
+
 DegToRad :: (degrees: float) -> float #expand
 {
     return degrees * (3.14159 / 180.0);

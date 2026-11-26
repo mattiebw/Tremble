@@ -26,6 +26,7 @@ LONGEST_LOG_SECTION_NAME :: #run -> int
 GameArgs :: struct
 {
     test         := false;
+    genFgd       := false;
     glDebug      := !DIST;
     glDebugBreak := false;
 
@@ -63,7 +64,17 @@ main :: ()
 
     log_core("TREMBLE.");
     #if DEBUG_MEMORY
+    {
         log_core("DEBUG_MEMORY is true; memory debugging is active. Performance will be worse.");
+        defer
+        {
+            log_core("Checking for memory leaks...");
+            report := make_leak_report();
+            for report.sorted_summaries
+                log_core_error("Summary %: %", it_index, it.*);
+            log_leak_report(report);
+        }
+    }
 
     // Seed the random number generator with the current time.
     newSeed := cast(S128) current_time_consensus();
@@ -76,6 +87,12 @@ main :: ()
             run_tests();
         else
             log_core_error_box("TREMBLE was not built with tests enabled. When building, pass -tests to the metaprogram arguments (so after a '-' by itself).");
+        return;
+    }
+
+    if g_Args.genFgd
+    {
+        fgd_export("Tremble.fgd");
         return;
     }
 
@@ -93,14 +110,6 @@ main :: ()
     }
 
     array_reset(*g_FreeArgs);
-
-    #if DEBUG_MEMORY {
-        log_core("Checking for memory leaks...");
-        report := make_leak_report();
-        for report.sorted_summaries
-            log_core_error("Summary %: %", it_index, it.*);
-        log_leak_report(report);
-    }
 }
 
 SPACES :: "                                                      "; // A bunch of spaces that we can use for padding in log messages.
@@ -157,6 +166,7 @@ tremble_log_error_box :: #bake_arguments log_to_bake(flags = Log_Flags.ERROR, us
 #load "World/Entity.jai";
 #load "World/World.jai";
 #load "World/CommonEntities.jai";
+#load "World/FGD.jai";
 
 #load "Network/Network.jai";
 #load "Network/Steam.jai";

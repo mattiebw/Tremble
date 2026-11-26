@@ -29,6 +29,8 @@ Player :: struct @Entity
     camera: Camera;
     health: float64 = 100;
 
+    transform = .{position = .{0, 0, 10}};
+
     update = (e: *Entity, dt: float64)
     {
         using player := cast(*Player) e;
