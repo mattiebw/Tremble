@@ -18,7 +18,7 @@ Camera :: struct
 {
     position:    Vector3;
     rotation:    Vector3;
-    verticalFov: float = 60.0;
+    verticalFov: float = 90.0;
     nearPlane:   float = 0.1;
     farPlane:    float = 100.0;
 }
@@ -179,30 +179,32 @@ euler_to_quaternion :: (euler: Vector3) -> Quaternion
 // https://github.com/g-truc/glm/blob/6f14f4792a0cde5d0cf2c910506724d61cb95834/glm/gtx/euler_angles.inl#L605
 euler_to_rotation_matrix :: (euler: Vector3) -> Matrix4
 {
+    radEuler := DegToRad(euler);
+
     out: Matrix4;
 
-    cosYaw   := cos(euler.y);
-    sinYaw   := sin(euler.y);
-    cosPitch := cos(euler.x);
-    sinPitch := sin(euler.x);
-    cosRoll  := cos(euler.z);
-    sinRoll  := sin(euler.z);
+    cosYaw   := cos(radEuler.y);
+    sinYaw   := sin(radEuler.y);
+    cosPitch := cos(radEuler.x);
+    sinPitch := sin(radEuler.x);
+    cosRoll  := cos(radEuler.z);
+    sinRoll  := sin(radEuler.z);
 
     out._11 = cosYaw * cosRoll + sinYaw * sinPitch * sinRoll;
-    out._12 = cosPitch * sinRoll;
-    out._12 = -sinYaw * cosRoll + cosYaw * sinPitch * sinRoll;
-    out._13 = 0.0;
-    out._21 = -cosYaw * sinRoll + sinYaw * sinPitch * cosRoll;
-    out._22 = cosPitch * cosRoll;
-    out._23 = sinYaw * sinRoll + cosYaw * sinPitch * cosRoll;
-    out._24 = 0.0;
-    out._31 = sinYaw * cosPitch;
-    out._32 = -sinPitch;
-    out._33 = cosYaw * cosPitch;
-    out._34 = 0.0;
+    out._21 = cosPitch * sinRoll;
+    out._31 = -sinYaw * cosRoll + cosYaw * sinPitch * sinRoll;
     out._41 = 0.0;
+    out._12 = -cosYaw * sinRoll + sinYaw * sinPitch * cosRoll;
+    out._22 = cosPitch * cosRoll;
+    out._32 = sinYaw * sinRoll + cosYaw * sinPitch * cosRoll;
     out._42 = 0.0;
+    out._13 = sinYaw * cosPitch;
+    out._23 = -sinPitch;
+    out._33 = cosYaw * cosPitch;
     out._43 = 0.0;
+    out._14 = 0.0;
+    out._24 = 0.0;
+    out._34 = 0.0;
     out._44 = 1.0;
 
     return out;
@@ -211,7 +213,7 @@ euler_to_rotation_matrix :: (euler: Vector3) -> Matrix4
 transformation_matrix_from_transform :: (transform: *Transform) -> Matrix4
 {
     translation := make_translation_matrix4(transform.position);
-    rotation    := euler_to_rotation_matrix(DegToRad(transform.rotation));
+    rotation    := euler_to_rotation_matrix(transform.rotation);
     scale       := make_scale_matrix4(transform.scale);
     
     return translation * rotation * scale;

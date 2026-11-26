@@ -8,7 +8,7 @@ PropEntity :: struct @Entity
     update = (e: *Entity, dt: float64)
     {
         using prop := cast(*PropEntity) e;
-        prop.transform.rotation.y += xx (0.5 * dt);
+        prop.transform.rotation.y += xx (10 * dt);
     };
 
     render = (e: *Entity, renderer: *Renderer)
@@ -42,29 +42,36 @@ Player :: struct @Entity
             lock_mouse(true);
 
         delta := mouse_delta();
-        player.transform.rotation.y += -delta.x * 0.02; // mware(@todo): sens
-        player.transform.rotation.x += -delta.y * 0.02;
-        player.transform.rotation.x = clamp(player.transform.rotation.x, -89, 89);
-        // log_core("Player rotation: %", player.transform.rotation);
+        transform.rotation.y += -delta.x * 0.02; // mware(@todo): sens
+        transform.rotation.y = fmod_cycling(transform.rotation.y, 360.0);
+        transform.rotation.x += -delta.y * 0.02;
+        transform.rotation.x = clamp(transform.rotation.x, -89, 89);
+        // log_core("Player rotation: %", transform.rotation);
 
         if key_is_pressed(.W)
-            player.transform.position += transform_forward(*transform) * (5.0 * dt);
+            transform.position += transform_forward(*transform) * (5.0 * dt);
         if key_is_pressed(.S)
-            player.transform.position -= transform_forward(*transform) * (5.0 * dt);
+            transform.position -= transform_forward(*transform) * (5.0 * dt);
         if key_is_pressed(.D)
-            player.transform.position += transform_right(*transform) * (5.0 * dt);
+            transform.position += transform_right(*transform) * (5.0 * dt);
         if key_is_pressed(.A)
-            player.transform.position -= transform_right(*transform) * (5.0 * dt);
+            transform.position -= transform_right(*transform) * (5.0 * dt);
 
         if key_is_pressed(.SPACE)
-            player.transform.position.y += xx (5.0 * dt);
+            transform.position.y += xx (5.0 * dt);
         if key_is_pressed(.LSHIFT)
-            player.transform.position.y -= xx (5.0 * dt);
+            transform.position.y -= xx (5.0 * dt);
 
-        // log_core("Player position: %", player.transform.position);
+        if key_is_pressed(.R)
+        {
+            transform.position = .{0, 0, 10};
+            transform.rotation = .{0, 0, 0};
+        }
 
-        camera.position = player.transform.position;
-        camera.rotation = player.transform.rotation;
+        // log_core("Player position: %", transform.position);
+
+        camera.position = transform.position;
+        camera.rotation = transform.rotation;
         set_camera(*g_Game.renderer, *player.camera);
     };
 
