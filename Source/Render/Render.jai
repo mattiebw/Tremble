@@ -129,8 +129,8 @@ draw_mesh :: (using renderer: *Renderer, mesh: *Mesh, transform: *Transform, mat
 
     // mware(@todo): this should not be hardcoded - shaders should have metadata that describes what index the transforms UBO is bound to.
     // also, we should have a more generic way to do this
-    glNamedBufferData(transformsUBO, xx size_of(Transforms), *tfs, GL_DYNAMIC_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, transformsUBO);
+    glNamedBufferData(transformsUBO, xx size_of(Transforms), *tfs, GL_DYNAMIC_DRAW);
 
     glBindVertexArray(mesh.vao);
     glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, null);
