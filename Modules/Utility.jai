@@ -159,6 +159,100 @@ RadToDeg :: (vec: Vector3) -> Vector3 #expand
     return .{RadToDeg(vec.x), RadToDeg(vec.y), RadToDeg(vec.z)};
 }
 
+Advance :: (str: *string, by := 1) #expand
+{
+    str.data += by;
+    str.count -= by;
+}
+
+EatOneNewLine :: (str: *string) #expand
+{
+    if str.count > 0 && str.data.* == #char "\r"
+        Advance(str);
+    if str.count > 0 && str.data.* == #char "\n"
+        Advance(str);
+}
+
+EatWhitespace :: (str: *string) #expand
+{
+    while str.count > 0 && (str.data.* == #char " " || str.data.* == #char "\t")
+    {
+        Advance(str);
+    }
+}
+
+EatWhitespaceAndNewLines :: (str: *string) #expand
+{
+    while str.count > 0 && (str.data.* == #char " " || str.data.* == #char "\t" || str.data.* == #char "\r" || str.data.* == #char "\n")
+    {
+        Advance(str);
+    }
+}
+
+EatTabsAndSpaces :: (in: *string) #expand
+{
+    while in.count > 0 && (in.data[0] == #char " " || in.data[0] == #char "\t")
+    {
+        Advance(in);
+    }
+}
+
+EatUntilNewLine :: (in: *string) #expand
+{
+    while in.count > 0 && in.data[0] != #char "\n"
+    {
+        Advance(in);
+    }
+}
+
+get_string_until :: (str: *string, $Delim: u8, $DelimEscaper: u8 = #char "\\", $ShouldAdvance: bool) -> string
+{
+    count := 0;
+    while count < str.count && str.data[count] != Delim && (count == 0 || str.data[count - 1] != DelimEscaper)
+        count += 1;
+    
+    #if ShouldAdvance
+    {
+        strSlice := slice(str.*, 0, count);
+        Advance(str, count);
+        return strSlice;
+    } 
+    else
+        return slice(str.*, 0, count);
+}
+
+get_string_until_whitespace :: (str: *string, $ShouldAdvance: bool) -> string
+{
+    count := 0;
+    while count < str.count && str.data[count] != #char " " && str.data[count] != #char "\t"
+        count += 1;
+    
+    #if ShouldAdvance
+    {
+        strSlice := slice(str.*, 0, count);
+        Advance(str, count);
+        return strSlice;
+    } 
+    else
+        return slice(str.*, 0, count);
+}
+
+get_string_until_newline :: (str: *string, $ShouldAdvance: bool) -> string
+{
+    count := 0;
+    while count < str.count && str.data[count] != #char "\r" && str.data[count] != #char "\n"
+        count += 1;
+    
+    #if ShouldAdvance
+    {
+        strSlice := slice(str.*, 0, count);
+        Advance(str, count);
+        return strSlice;
+    } 
+    else
+        return slice(str.*, 0, count);
+}
+
 #scope_file
 
 #import "Basic";

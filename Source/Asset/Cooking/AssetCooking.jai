@@ -64,6 +64,14 @@ ASSET_COOKER_MATERIAL: Asset_Cooker_Info : .{
     metaMode  = .NONE,
 };
 
+ASSET_COOKER_MAP: Asset_Cooker_Info : .{
+    create    = null,
+    free      = null,
+    cooker    = map_processor_cook,
+    state     = null,
+    metaMode  = .NONE,
+};
+
 get_asset_cookers :: () -> Table(string, *Asset_Cooker_Info)
 {
     table: Table(string, *Asset_Cooker_Info);
@@ -77,6 +85,8 @@ get_asset_cookers :: () -> Table(string, *Asset_Cooker_Info)
     table_add(*table, "glb",   *ASSET_COOKER_MODEL);
 
     table_add(*table, "mat",   *ASSET_COOKER_MATERIAL);
+
+    table_add(*table, "map",   *ASSET_COOKER_MAP);
 
     return table;
 };

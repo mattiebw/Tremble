@@ -43,6 +43,13 @@ free_mesh :: (mesh: *Mesh)
     glDeleteVertexArrays(1, *mesh.vao);
 }
 
+free_mesh_array :: (meshes: []Mesh)
+{
+    for meshes
+        free_mesh(*it);
+    array_free(meshes);
+}
+
 #scope_file
 
 using gl;

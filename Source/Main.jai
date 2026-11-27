@@ -170,6 +170,7 @@ tremble_log_error_box :: #bake_arguments log_to_bake(flags = Log_Flags.ERROR, us
 
 #load "World/Entity.jai";
 #load "World/World.jai";
+#load "World/Map.jai";
 #load "World/CommonEntities.jai";
 #load "World/FGD.jai";
 
