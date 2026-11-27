@@ -16,13 +16,13 @@ Map_File_Brush :: struct
 
 Map_File_Brush_Face :: struct
 {
-    plane:  [3]Vector3;
+    plane:   [3]Vector3;
     texName: string;
-    uAxis:  Vector4;
-    vAxis:  Vector4;
-    rot:    s32;
-    xScale: s32;
-    yScale: s32;
+    uAxis:   Vector4;
+    vAxis:   Vector4;
+    rot:     float;
+    xScale:  float;
+    yScale:  float;
 }
 
 Brush_Parse_Stage :: enum u8
@@ -231,19 +231,19 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
                     // These are all int values.
                     case .Rot;
                         EatWhitespace(*data);
-                        val, _, data= := string_to_int(data, T = s32);
+                        val, _, data= := string_to_float(data);
                         face.rot = val;
                         parseStage += 1;
 
                     case .XScale;
                         EatWhitespace(*data);
-                        val, _, data= := string_to_int(data, T = s32);
+                        val, _, data= := string_to_float(data);
                         face.xScale = val;
                         parseStage += 1;
 
                     case .YScale;
                         EatWhitespace(*data);
-                        val, _, data= := string_to_int(data, T = s32);
+                        val, _, data= := string_to_float(data);
                         face.yScale = val;
                         parseStage += 1;
                 };

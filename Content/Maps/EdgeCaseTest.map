@@ -1,0 +1,250 @@
+// Game: Generic
+// Format: Valve
+// Valve 220 parser edge-case test map.
+// Comments may contain { } ( ) [ ] and "quotes" without affecting parsing.
+// Sections marked [LENIENT] are tokenizer-valid but some strict parsers may reject them.
+// entity 0
+{
+"classname" "worldspawn"
+"mapversion" "220"
+"message" "Edge case test map"
+"wad" ""
+"_tb_textures" "textures/base;textures/special"
+// ---- brush 0: plain axis-aligned box, includes zero coordinates ----
+{
+( 0 0 0 ) ( 0 64 0 ) ( 0 0 64 ) textures/base/wall [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 0 0 0 ) ( 0 0 64 ) ( 64 0 0 ) textures/base/wall [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 0 0 0 ) ( 64 0 0 ) ( 0 64 0 ) textures/base/wall [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 64 64 64 ) ( 64 0 64 ) ( 0 64 64 ) textures/base/wall [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 64 64 64 ) ( 0 64 64 ) ( 64 64 0 ) textures/base/wall [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 64 64 64 ) ( 64 64 0 ) ( 64 0 64 ) textures/base/wall [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+// ---- brush 1: all-negative coordinates ----
+{
+( -128 -128 -128 ) ( -128 -64 -128 ) ( -128 -128 -64 ) negative/coords [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -128 -128 -128 ) ( -128 -128 -64 ) ( -64 -128 -128 ) negative/coords [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -128 -128 -128 ) ( -64 -128 -128 ) ( -128 -64 -128 ) negative/coords [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( -64 -64 -64 ) ( -64 -128 -64 ) ( -128 -64 -64 ) negative/coords [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( -64 -64 -64 ) ( -128 -64 -64 ) ( -64 -64 -128 ) negative/coords [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -64 -64 -64 ) ( -64 -64 -128 ) ( -64 -128 -64 ) negative/coords [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+// ---- brush 2: minimum brush, tetrahedron (4 faces, one slanted) ----
+{
+( 256 0 0 ) ( 320 0 0 ) ( 256 64 0 ) tetra [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 256 0 0 ) ( 256 64 0 ) ( 256 0 64 ) tetra [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 256 0 0 ) ( 256 0 64 ) ( 320 0 0 ) tetra [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 320 0 0 ) ( 256 0 64 ) ( 256 64 0 ) tetra [ 0.7071068 -0.7071068 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+// ---- brush 3: wedge / ramp, non-axial plane (5 faces) ----
+{
+( 384 0 0 ) ( 448 0 0 ) ( 384 64 0 ) ramp [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 448 64 64 ) ( 448 64 0 ) ( 448 0 64 ) ramp [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 384 0 0 ) ( 384 0 64 ) ( 448 0 0 ) ramp [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 448 64 64 ) ( 384 64 64 ) ( 448 64 0 ) ramp [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 384 0 0 ) ( 384 64 0 ) ( 448 0 64 ) ramp [ 0 1 0 0 ] [ 0.7071068 0 0.7071068 0 ] 0 1 1
+}
+// ---- brush 4: fractional coordinates ----
+{
+( 512.5 0.25 0.125 ) ( 512.5 64.5 0.125 ) ( 512.5 0.25 64.0625 ) fractional [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 512.5 0.25 0.125 ) ( 512.5 0.25 64.0625 ) ( 576.75 0.25 0.125 ) fractional [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 512.5 0.25 0.125 ) ( 576.75 0.25 0.125 ) ( 512.5 64.5 0.125 ) fractional [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 576.75 64.5 64.0625 ) ( 576.75 0.25 64.0625 ) ( 512.5 64.5 64.0625 ) fractional [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 576.75 64.5 64.0625 ) ( 512.5 64.5 64.0625 ) ( 576.75 64.5 0.125 ) fractional [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 576.75 64.5 64.0625 ) ( 576.75 64.5 0.125 ) ( 576.75 0.25 64.0625 ) fractional [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+// ---- brush 5: scientific notation in plane points [LENIENT] ----
+{
+( 6.4e2 0 0 ) ( 6.4e2 6.4e1 0 ) ( 6.4e2 0 6.4e1 ) exponent [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 6.4e2 0 0 ) ( 6.4e2 0 6.4e1 ) ( 7.04E2 0 0 ) exponent [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 6.4e2 0 0 ) ( 7.04E2 0 0 ) ( 6.4e2 6.4e1 0 ) exponent [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 7.04E2 6.4e1 6.4e1 ) ( 7.04E2 0 6.4e1 ) ( 6.4e2 6.4e1 6.4e1 ) exponent [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 7.04E2 6.4e1 6.4e1 ) ( 6.4e2 6.4e1 6.4e1 ) ( 7.04E2 6.4e1 0 ) exponent [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 7.04E2 6.4e1 6.4e1 ) ( 7.04E2 6.4e1 0 ) ( 7.04E2 0 6.4e1 ) exponent [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+// ---- brush 6: texture name variety (specials, paths, quoted with spaces) ----
+{
+( 768 0 0 ) ( 768 64 0 ) ( 768 0 64 ) *lava1 [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 768 0 0 ) ( 768 0 64 ) ( 832 0 0 ) +0button [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 768 0 0 ) ( 832 0 0 ) ( 768 64 0 ) {fence [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 832 64 64 ) ( 832 0 64 ) ( 768 64 64 ) textures/base/wall_01-a.b [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 832 64 64 ) ( 768 64 64 ) ( 832 64 0 ) "name with spaces" [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 832 64 64 ) ( 832 64 0 ) ( 832 0 64 ) skip [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+// ---- brush 7: more texture names (case, single char, tool textures, very long) ----
+{
+( 896 0 0 ) ( 896 64 0 ) ( 896 0 64 ) sky1 [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 896 0 0 ) ( 896 0 64 ) ( 960 0 0 ) CLIP [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 896 0 0 ) ( 960 0 0 ) ( 896 64 0 ) trigger [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 960 64 64 ) ( 960 0 64 ) ( 896 64 64 ) __TB_empty [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 960 64 64 ) ( 896 64 64 ) ( 960 64 0 ) a [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 960 64 64 ) ( 960 64 0 ) ( 960 0 64 ) textures/very/deep/nested/path/to/a/texture/with_a_really_long_name_0123456789 [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+// ---- brush 8: texture axis / offset / rotation / scale variety ----
+{
+( 1024 0 0 ) ( 1024 64 0 ) ( 1024 0 64 ) axes [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 1024 0 0 ) ( 1024 0 64 ) ( 1088 0 0 ) axes [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 -1 -1
+( 1024 0 0 ) ( 1088 0 0 ) ( 1024 64 0 ) axes [ -1 0 0 12.5 ] [ 0 -1 0 -7.25 ] 0 0.25 0.5
+( 1088 64 64 ) ( 1088 0 64 ) ( 1024 64 64 ) axes [ 1 0 0 1024 ] [ 0 -1 0 -2048 ] 360 8 16
+( 1088 64 64 ) ( 1024 64 64 ) ( 1088 64 0 ) axes [ -1 0 0 0 ] [ 0 0 -1 0 ] -45.5 1 1
+( 1088 64 64 ) ( 1088 64 0 ) ( 1088 0 64 ) axes [ 0.70710678 0.70710678 0 0 ] [ 0 0 -1 0 ] 720.25 1 1
+}
+// ---- brush 9: non-unit, skewed, swapped axes, float and signed-zero formatting ----
+{
+( 1152 0 0 ) ( 1152 64 0 ) ( 1152 0 64 ) axes2 [ 2 0 0 0 ] [ 0 0 -3 0 ] 0 1 1
+( 1152 0 0 ) ( 1152 0 64 ) ( 1216 0 0 ) axes2 [ 1 0 0 0 ] [ 1 0 -1 0 ] 0 1 1
+( 1152 0 0 ) ( 1216 0 0 ) ( 1152 64 0 ) axes2 [ 0 1 0 0 ] [ 1 0 0 0 ] 0 1 1
+( 1216 64 64 ) ( 1216 0 64 ) ( 1152 64 64 ) axes2 [ 1 0 0 0 ] [ 0 -1 0 0 ] 0.0 1.0 1.0
+( 1216 64 64 ) ( 1152 64 64 ) ( 1216 64 0 ) axes2 [ 1 0 0 0.000 ] [ 0 0 -1 -0 ] -0 1 1
+( 1216 64 64 ) ( 1216 64 0 ) ( 1216 0 64 ) axes2 [ 1e0 0 0 1e1 ] [ 0 0 -1 1.5e-1 ] 0 1 1
+}
+// ---- brush 10: redundant extra plane that does not clip the brush (7 faces) ----
+{
+( 1280 0 0 ) ( 1280 64 0 ) ( 1280 0 64 ) redundant [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 1280 0 0 ) ( 1280 0 64 ) ( 1344 0 0 ) redundant [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 1280 0 0 ) ( 1344 0 0 ) ( 1280 64 0 ) redundant [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 1344 64 64 ) ( 1344 0 64 ) ( 1280 64 64 ) redundant [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 1344 64 64 ) ( 1280 64 64 ) ( 1344 64 0 ) redundant [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 1344 64 64 ) ( 1344 64 0 ) ( 1344 0 64 ) redundant [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 5000 5000 5000 ) ( 5000 5000 4999 ) ( 5000 4999 5000 ) redundant [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+// ---- brush 11: very thin brush (1 unit) ----
+{
+( 1408 0 0 ) ( 1408 64 0 ) ( 1408 0 64 ) thin [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 1408 0 0 ) ( 1408 0 64 ) ( 1409 0 0 ) thin [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 1408 0 0 ) ( 1409 0 0 ) ( 1408 64 0 ) thin [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 1409 64 64 ) ( 1409 0 64 ) ( 1408 64 64 ) thin [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 1409 64 64 ) ( 1408 64 64 ) ( 1409 64 0 ) thin [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 1409 64 64 ) ( 1409 64 0 ) ( 1409 0 64 ) thin [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+// ---- brush 12: extreme coordinates near the +-32768 limit ----
+{
+( -32768 -32768 -32768 ) ( -32768 -32704 -32768 ) ( -32768 -32768 -32704 ) extreme [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -32768 -32768 -32768 ) ( -32768 -32768 -32704 ) ( -32704 -32768 -32768 ) extreme [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -32768 -32768 -32768 ) ( -32704 -32768 -32768 ) ( -32768 -32704 -32768 ) extreme [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( -32704 -32704 -32704 ) ( -32704 -32768 -32704 ) ( -32768 -32704 -32704 ) extreme [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( -32704 -32704 -32704 ) ( -32768 -32704 -32704 ) ( -32704 -32704 -32768 ) extreme [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( -32704 -32704 -32704 ) ( -32704 -32704 -32768 ) ( -32704 -32768 -32704 ) extreme [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+// ---- brush 13: trailing and inline comments around face lines ----
+{
+// comment directly after the opening brace
+( 1536 0 0 ) ( 1536 64 0 ) ( 1536 0 64 ) commented [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1 // trailing comment
+( 1536 0 0 ) ( 1536 0 64 ) ( 1600 0 0 ) commented [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+// full-line comment between faces, with { braces } and "quotes"
+
+( 1536 0 0 ) ( 1600 0 0 ) ( 1536 64 0 ) commented [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 1600 64 64 ) ( 1600 0 64 ) ( 1536 64 64 ) commented [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 1600 64 64 ) ( 1536 64 64 ) ( 1600 64 0 ) commented [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 1600 64 64 ) ( 1600 64 0 ) ( 1600 0 64 ) commented [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+// comment before the closing brace
+}
+}
+// entity 1: brush entity with two brushes
+{
+"classname" "func_wall"
+"targetname" "wall_a"
+"_phong" "1"
+// brush 0
+{
+( 2048 0 0 ) ( 2048 64 0 ) ( 2048 0 64 ) textures/base/wall [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 2048 0 0 ) ( 2048 0 64 ) ( 2112 0 0 ) textures/base/wall [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 2048 0 0 ) ( 2112 0 0 ) ( 2048 64 0 ) textures/base/wall [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 2112 64 64 ) ( 2112 0 64 ) ( 2048 64 64 ) textures/base/wall [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 2112 64 64 ) ( 2048 64 64 ) ( 2112 64 0 ) textures/base/wall [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 2112 64 64 ) ( 2112 64 0 ) ( 2112 0 64 ) textures/base/wall [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+// brush 1
+{
+( 2176 0 0 ) ( 2176 64 0 ) ( 2176 0 64 ) textures/base/wall [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 2176 0 0 ) ( 2176 0 64 ) ( 2240 0 0 ) textures/base/wall [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 2176 0 0 ) ( 2240 0 0 ) ( 2176 64 0 ) textures/base/wall [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 2240 64 64 ) ( 2240 0 64 ) ( 2176 64 64 ) textures/base/wall [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 2240 64 64 ) ( 2176 64 64 ) ( 2240 64 0 ) textures/base/wall [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 2240 64 64 ) ( 2240 64 0 ) ( 2240 0 64 ) textures/base/wall [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+}
+// entity 2: point entity, negative and fractional values
+{
+"classname" "info_player_start"
+"origin" "-32 32.5 24"
+"angle" "90"
+"angles" "0 90 0"
+}
+// entity 3: point entity with color/float values
+{
+"classname" "light"
+"origin" "-64.5 128.25 96"
+"light" "300"
+"_color" "1 0.5 0.25"
+"delay" "1"
+}
+// entity 4: brush entity with zero brushes
+{
+"classname" "func_door"
+"speed" "100"
+}
+// entity 5: key/value string edge cases
+{
+"classname" "info_null"
+"empty" ""
+"key with spaces" "value with spaces"
+"url" "http://example.com/a//b"
+"comment" "// not a comment"
+"braces" "{ not a block } ( not a plane ) [ not an axis ]"
+"123" "numeric key"
+"unicode" "café ☃ 日本語"
+"path" "C:/dir/file.txt"
+"long" "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur."
+}
+// entity 6: linked entities (trigger -> target)
+{
+"classname" "trigger_once"
+"target" "relay_1"
+// brush 0
+{
+( 3072 0 0 ) ( 3072 64 0 ) ( 3072 0 64 ) trigger [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 3072 0 0 ) ( 3072 0 64 ) ( 3136 0 0 ) trigger [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 3072 0 0 ) ( 3136 0 0 ) ( 3072 64 0 ) trigger [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 3136 64 64 ) ( 3136 0 64 ) ( 3072 64 64 ) trigger [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 3136 64 64 ) ( 3072 64 64 ) ( 3136 64 0 ) trigger [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 3136 64 64 ) ( 3136 64 0 ) ( 3136 0 64 ) trigger [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+}
+{
+"classname" "info_target"
+"targetname" "relay_1"
+"origin" "3104 32 32"
+}
+// entity 8: TrenchBroom-style layer/group entity
+{
+"classname" "func_group"
+"_tb_type" "_tb_layer"
+"_tb_name" "Layer 1"
+"_tb_id" "1"
+// brush 0
+{
+( 4096 0 0 ) ( 4096 64 0 ) ( 4096 0 64 ) textures/base/floor [ 0 -1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 4096 0 0 ) ( 4096 0 64 ) ( 4160 0 0 ) textures/base/floor [ 1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 4096 0 0 ) ( 4160 0 0 ) ( 4096 64 0 ) textures/base/floor [ -1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 4160 64 64 ) ( 4160 0 64 ) ( 4096 64 64 ) textures/base/floor [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1
+( 4160 64 64 ) ( 4096 64 64 ) ( 4160 64 0 ) textures/base/floor [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1
+( 4160 64 64 ) ( 4160 64 0 ) ( 4160 0 64 ) textures/base/floor [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+}
+// ---- [LENIENT] tokenizer stress: whitespace variations, tabs, compact layout ----
+// entity 9: brush with mixed whitespace styles
+{
+"classname" "func_group"
+{
+(	5120	0	0	)	(	5120	64	0	)	(	5120	0	64	)	tabs	[	0	-1	0	0	]	[	0	0	-1	0	]	0	1	1
+(    5120    0    0    )    (    5120    0    64    )    (    5184    0    0    )    spaces    [    1    0    0    0    ]    [    0    0    -1    0    ]    0    1    1
+( 5120 0 0 ) ( 5184 0 0 ) ( 5120 64 0 ) nospace [1 0 0 0][0 -1 0 0] 0 1 1
+(5184 64 64)(5184 0 64)(5120 64 64) compact [1 0 0 0][0 -1 0 0] 0 1 1
+( 5184 64 64 ) ( 5120 64 64 ) ( 5184 64 0 ) trailing [ -1 0 0 0 ] [ 0 0 -1 0 ] 0 1 1   // trailing spaces then comment   
+( 5184 64 64 ) ( 5184 64 0 ) ( 5184 0 64 ) normal [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1
+}
+}
+// entity 10: single-line entities and entity with no classname [LENIENT]
+{ "classname" "info_null" "targetname" "oneline" }
+{"classname""info_null""targetname""nospace"}
+{ "foo" "bar" }
