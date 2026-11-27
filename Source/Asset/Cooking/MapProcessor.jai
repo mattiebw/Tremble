@@ -177,7 +177,16 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
                     // This is a string value.
                     case .TexName;
                         EatWhitespace(*data);
-                        face.texName = get_string_until_whitespace(*data, true);
+                        if begins_with(data, "\"")
+                        {
+                            Advance(*data); // Advance opening quote for texName
+                            face.texName = get_string_until(*data, #char "\"", #char "\\", true);
+                            Advance(*data); // Advance closing quote for texName
+                        }
+                        else
+                        {
+                            face.texName = get_string_until_whitespace(*data, true);
+                        }
                         EatWhitespace(*data);
                         
                         parseStage += 1;
