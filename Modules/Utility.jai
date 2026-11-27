@@ -208,7 +208,7 @@ EatUntilNewLine :: (in: *string) #expand
 get_string_until :: (str: *string, $Delim: u8, $DelimEscaper: u8 = #char "\\", $ShouldAdvance: bool) -> string
 {
     count := 0;
-    while count < str.count && str.data[count] != Delim && (count == 0 || str.data[count - 1] != DelimEscaper)
+    while count < str.count && !(str.data[count] == Delim && (count == 0 || str.data[count - 1] != DelimEscaper))
         count += 1;
     
     #if ShouldAdvance

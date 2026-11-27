@@ -45,7 +45,7 @@ free_map_file :: (file: *Map_File)
     {
         for it.brushes
         {
-            
+            array_free(it.faces);
         }
         array_free(it.brushes);
     }
@@ -286,12 +286,12 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
             }
             else
             {
-                array_add(*info.errors, tprint("Unexpected token in map file '%' at char %", info.inPath, origData.count - data.count));
+                array_add(*info.errors, tprint("Unexpected token in map file '%' at char % when parsing entity", info.inPath, origData.count - data.count));
                 return false;
             }
         }
 
-        array_add(*info.errors, tprint("Unexpected token in map file '%' at char %", info.inPath, origData.count - data.count));
+        array_add(*info.errors, tprint("Unexpected token in map file '%' at char % when outside of an entity", info.inPath, origData.count - data.count));
         return false;
     }
 
