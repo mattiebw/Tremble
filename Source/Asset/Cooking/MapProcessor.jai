@@ -72,6 +72,12 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
 
     defer free_map_file(*file);
 
+    // mware(@note @robustness):
+    // Here, we parse the map file into a Map_File structure.
+    // This is a fairly simple parser, and only supports the Valve format.
+    // It's fairly lenient though, and is resilient to various formatting variations.
+    // That said, it's not bulletproof, especially in regards to detecting and rejecting invalid map files.
+    // A notable case is incomplete face planes or U/V axes, which will be silently accepted.
     while data.count > 0
     {
         EatWhitespaceAndNewLines(*data);
@@ -228,7 +234,7 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
                             face.vAxis = .{x, y, z, w};
                         parseStage += 1;
 
-                    // These are all int values.
+                    // These are all float values.
                     case .Rot;
                         EatWhitespace(*data);
                         val, _, data= := string_to_float(data);
