@@ -63,14 +63,25 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
     origData := data;
     defer free(origData);
 
-    file:          Map_File;
+    file: Map_File;
+    defer free_map_file(*file);
+
+    success := parse_map_file(origData, *file, *info.errors);
+    if !success
+        return false;
+
+    return true;
+}
+
+parse_map_file :: (origData: string, file: *Map_File, errors: *[..]string) -> success: bool
+{
+    data := origData;
+
     currentEntity: *Map_File_Entity;
     currentBrush:  *Map_File_Brush;
 
     inEntity := false;
     inBrush  := false;
-
-    defer free_map_file(*file);
 
     // mware(@note @robustness):
     // Here, we parse the map file into a Map_File structure.
@@ -109,7 +120,7 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
             }
             else
             {
-                array_add(*info.errors, tprint("Unexpected '{' in map file '%' at char %", info.inPath, origData.count - data.count));
+                array_add(errors, tprint("Unexpected '{' in map file at char %", origData.count - data.count));
                 return false;
             }
         }
@@ -132,7 +143,7 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
             }
             else
             {
-                array_add(*info.errors, tprint("Unexpected '}' in map file '%' at char %", info.inPath, origData.count - data.count));
+                array_add(errors, tprint("Unexpected '}' at char %", origData.count - data.count));
                 return false;
             }
         }
@@ -155,7 +166,7 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
                         
                         if !begins_with(data, "(")
                         {
-                            array_add(*info.errors, tprint("Expected '(' in map file '%' at char % for brush plane", info.inPath, origData.count - data.count));
+                            array_add(errors, tprint("Expected '(' at char % for brush plane", origData.count - data.count));
                             return false;
                         }
                         
@@ -171,7 +182,7 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
                         EatWhitespace(*data);
                         if !begins_with(data, ")")
                         {
-                            array_add(*info.errors, tprint("Expected ')' in map file '%' at char % for brush plane", info.inPath, origData.count - data.count));
+                            array_add(errors, tprint("Expected ')' at char % for brush plane", origData.count - data.count));
                             return false;
                         }
 
@@ -204,7 +215,7 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
                         
                         if !begins_with(data, "[")
                         {
-                            array_add(*info.errors, tprint("Expected '[' in map file '%' at char % for brush UV axis", info.inPath, origData.count - data.count));
+                            array_add(errors, tprint("Expected '[' at char % for brush UV axis", origData.count - data.count));
                             return false;
                         }
                         
@@ -222,7 +233,7 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
                         EatWhitespace(*data);
                         if !begins_with(data, "]")
                         {
-                            array_add(*info.errors, tprint("Expected ']' in map file '%' at char % for brush UV axis", info.inPath, origData.count - data.count));
+                            array_add(errors, tprint("Expected ']' at char % for brush UV axis", origData.count - data.count));
                             return false;
                         }
 
@@ -274,7 +285,7 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
                 EatWhitespace(*data);
                 if !starts_with(data, "\"")
                 {
-                    array_add(*info.errors, tprint("Expected '\"' in map file '%' at char % for value of key '%'", info.inPath, origData.count - data.count, key));
+                    array_add(errors, tprint("Expected '\"' at char % for value of key '%'", origData.count - data.count, key));
                     return false;
                 }
                 Advance(*data); // Advance opening quote for value
@@ -286,19 +297,18 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
             }
             else
             {
-                array_add(*info.errors, tprint("Unexpected token in map file '%' at char % when parsing entity", info.inPath, origData.count - data.count));
+                array_add(errors, tprint("Unexpected token at char % when parsing entity", origData.count - data.count));
                 return false;
             }
         }
 
-        array_add(*info.errors, tprint("Unexpected token in map file '%' at char % when outside of an entity", info.inPath, origData.count - data.count));
+        array_add(errors, tprint("Unexpected token at char % when outside of an entity", origData.count - data.count));
         return false;
     }
 
     if inEntity
     {
-        array_add(*info.errors, tprint("Unexpected end of file in map file '%' at char %; %", 
-            info.inPath,
+        array_add(errors, tprint("Unexpected end of file at char %; %",
             origData.count - data.count, 
             ifx inBrush then "expected '}' to close brush" else "expected '}' to close entity"));
         return false;
