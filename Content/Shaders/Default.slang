@@ -27,7 +27,8 @@ VertexOutput vertexMain(VertexInput input)
     VertexOutput output;
 
     // float4 worldPos = mul(gTransform.model, float4(input.position, 1.0));
-    output.position = mul(gTransform.mvp, float4(input.position, 1.0));
+    precise float4 worldPos = mul(gTransform.mvp, float4(input.position, 1.0));
+    output.position = worldPos;
 
     output.normal = mul(gTransform.model, float4(input.normal, 0.0)).xyz;
     output.uv = input.uv;
