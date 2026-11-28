@@ -207,7 +207,7 @@ gen_new_entity_function :: (callback: #type (e: Type) -> string) -> string
     append(*builder, "if kind == {\n");
     for 1..Entity_Types.count-1
         append(*builder, tprint(TEMPLATE, callback(Entity_Types[it]), to_lower_copy(tprint("%", Entity_Types[it])), Entity_Types[it]));
-    append(*builder, "case;\n  return null;\n}");
+    append(*builder, "case;\n  log_core(\"Failed to create entity, invalid type.\");\n  return null;\n}");
 
     str := builder_to_string(*builder);
     #if CODEGEN_DEBUG log("Generated new_entity_in_container_by_kind: %", str);

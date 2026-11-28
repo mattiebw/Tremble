@@ -305,7 +305,7 @@ process_model :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
         return false, false;
 
     model: ModelAsset;
-    success, error := load_model(*model.model, loadInfo.inPath);
+    success, error := load_model_from_file(*model.model, loadInfo.inPath);
     if !success
     {
         log_core_error("Failed to load model: %", error);

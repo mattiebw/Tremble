@@ -41,7 +41,16 @@ float4 pixelMain(VertexOutput input) : SV_TARGET
 
     float3 lightDir = normalize(float3(0.4, 0.8, 0.3));
     float3 normal = normalize(input.normal);
-    float diffuse = max(dot(normal, lightDir), 0.0);
 
-    return float4(albedo.rgb * diffuse, albedo.a);
+    // Half-Lambert: remap [-1,1] -> [0,1] and square for a soft falloff
+    float wrap = dot(normal, lightDir) * 0.5 + 0.5;
+    wrap *= wrap;
+
+    // Hemispheric ambient: slightly brighter from above, never fully dark
+    float hemi = normal.y * 0.5 + 0.5;
+
+    float ambient = lerp(0.65, 0.85, hemi); // base fullbright level
+    float light = ambient + wrap * 0.25;    // gentle directional modelling
+
+    return float4(albedo.rgb * saturate(light), albedo.a);
 }

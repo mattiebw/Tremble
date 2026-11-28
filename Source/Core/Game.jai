@@ -95,10 +95,13 @@ init_game :: (using game: *Game) -> bool
     running = true;
 
     player := cast(*Player) new_entity_in_container_by_kind(*world.entities, .Player);
-    monkey := cast(*PropEntity) new_entity_in_container(*world.entities, PropEntity);
-    monkey.model = get_asset_from_path(ModelAsset, "Models/Suzanne");
-    monkey.material = get_asset_from_path(MaterialAsset, "Materials/Suzanne");
+    // monkey := cast(*PropEntity) new_entity_in_container(*world.entities, PropEntity);
+    // monkey.model = get_asset_from_path(ModelAsset, "Models/Suzanne");
+    // monkey.material = get_asset_from_path(MaterialAsset, "Materials/Suzanne");
     // log_core("Created player entity with ID % and health %", player.id, player.health);
+
+    map := cast(*MapEntity) new_entity_in_container(*world.entities, MapEntity);
+    map.map = get_asset_from_path(MapAsset, "Maps/Test");
 
     return true;
 }

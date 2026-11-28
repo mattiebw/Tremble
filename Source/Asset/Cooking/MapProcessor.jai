@@ -12,6 +12,7 @@ Map_File_Entity :: struct
 Map_File_Brush :: struct
 {
     faces: [..]Map_File_Brush_Face;
+    polys: [..]Map_Conversion_Poly; // Used for mesh generation
 }
 
 Map_File_Brush_Face :: struct
@@ -23,6 +24,23 @@ Map_File_Brush_Face :: struct
     rot:     float;
     xScale:  float;
     yScale:  float;
+
+    // Used for mesh generation
+    normal:   Vector3;
+    distance: float;
+}
+
+Map_Conversion_Poly :: struct
+{
+    vertices: [..]Map_Conversion_Poly_Vertex;
+    normal:   Vector3;
+    center:   Vector3;
+}
+
+Map_Conversion_Poly_Vertex :: struct
+{
+    position: Vector3;
+    uv:       Vector2;
 }
 
 Brush_Parse_Stage :: enum u8
@@ -39,7 +57,7 @@ Brush_Parse_Stage :: enum u8
     Done;
 }
 
-free_map_file :: (file: *Map_File)
+map_file_free :: (file: *Map_File)
 {
     for file.entities
     {
@@ -50,6 +68,18 @@ free_map_file :: (file: *Map_File)
         array_free(it.brushes);
     }
     array_free(file.entities);
+}
+
+map_file_find_entity_by_classname :: (file: *Map_File, classname: string) -> entity: *Map_File_Entity
+{
+    for *file.entities
+    {
+        found, val := table_find(*it.properties, "classname");
+        if found && val == classname
+            return it;
+    }
+
+    return null;
 }
 
 map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
@@ -64,11 +94,46 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
     defer free(origData);
 
     file: Map_File;
-    defer free_map_file(*file);
+    defer map_file_free(*file);
 
     success := parse_map_file(origData, *file, *info.errors);
     if !success
         return false;
+
+    preprocess_brushes(*file);
+
+    worldspawn := map_file_find_entity_by_classname(*file, "worldspawn");
+    if !worldspawn
+    {
+        array_add(*info.errors, tprint("Map file '%' does not contain a worldspawn entity", info.inPath));
+        return false;
+    }
+
+    asset: MapAsset;
+
+    success = entity_brushes_to_verts(worldspawn);
+    if !success
+    {
+        array_add(*info.errors, tprint("Failed to convert worldspawn brushes to meshes.", info.inPath));
+        return false;
+    }
+
+    success = brushes_to_model(worldspawn.brushes, *asset.worldBrushes);
+    if !success
+    {
+        array_add(*info.errors, tprint("Failed to convert worldspawn brushes to meshes.", info.inPath));
+        return false;
+    }
+
+    path := path_strip_filename(info.outPath);
+    make_directory_if_it_does_not_exist(path, true);
+    withExtension := path_ensure_extension(info.outPath, MAP_FORMAT);
+    success = write_map_asset(*asset, withExtension);
+    if !success
+    {
+        array_add(*info.errors, tprint("Failed to write map asset file '%'", withExtension));
+        return false;
+    }
 
     return true;
 }
@@ -317,8 +382,235 @@ parse_map_file :: (origData: string, file: *Map_File, errors: *[..]string) -> su
     return true;
 }
 
+CreatePlane :: (a: Vector3, b: Vector3, c: Vector3) -> (normal: Vector3, distance: float) #expand
+{
+    normal := normalize(cross(c - b, a - b));
+    distance := dot(normal, a);
+    return normal, distance;
+}
+
+preprocess_brushes :: (file: *Map_File)
+{
+    for *file.entities
+    {
+        for *brush: it.brushes
+        {
+            array_resize(*brush.polys, brush.faces.count);
+
+            for *brush.faces
+            {
+                normal, distance := CreatePlane(it.plane[0], it.plane[1], it.plane[2]);
+                normal = -normal;
+                distance = -distance;
+                it.normal = normal;
+                it.distance = distance;
+                brush.polys[it_index].normal = normal;
+            }
+        }
+    }
+}
+
+entity_brushes_to_verts :: (entity: *Map_File_Entity) -> success: bool
+{
+    for *entity.brushes
+    {
+        success := brush_to_verts(it);
+        if !success
+            return false;
+    }
+
+    return true;
+}
+
+compute_intersection :: (a: *Map_File_Brush_Face, b: *Map_File_Brush_Face, c: *Map_File_Brush_Face) -> (success: bool, intersection: Vector3)
+{
+    denominator := dot(a.normal, cross(b.normal, c.normal));
+    if denominator == 0.0
+        return false, .{0.0, 0.0, 0.0};
+
+    intersection := a.distance * (cross(b.normal, c.normal)) 
+                    + b.distance * (cross(c.normal, a.normal))
+                    + c.distance * (cross(a.normal, b.normal));
+    intersection /= denominator;
+    return true, intersection;
+}
+
+brush_to_verts :: (brush: *Map_File_Brush) -> success: bool
+{
+    for i: 0..brush.faces.count - 1
+    {
+        for j: 0..brush.faces.count - 1
+        {
+            if i == j
+                continue;
+
+            for k: 0..brush.faces.count - 1
+            {
+                if k == i || k == j
+                    continue;
+
+                illegal := false;
+                success, newVert := compute_intersection(*brush.faces[i], *brush.faces[j], *brush.faces[k]);
+                if !success
+                    continue;
+                
+                for l: 0..brush.faces.count - 1
+                {
+                    if (dot(brush.faces[l].normal, newVert) - brush.faces[l].distance) > 0.01
+                    {
+                        illegal = true;
+                        break;
+                    }
+                }
+
+                if illegal
+                    continue;
+
+                dupe := false;
+                for brush.polys[i].vertices
+                {
+                    if distance_squared(it.position, newVert) < 0.0001
+                    {
+                        dupe = true;
+                        break;
+                    }
+                }
+                if dupe
+                    continue;
+
+                outVert := array_add(*brush.polys[i].vertices);
+                // log("Adding vertex % to brush poly % (from faces %, %, %)", newVert, i, i, j, k);
+                outVert.position = newVert;
+            }
+        }
+    }
+
+    return true;
+}
+
+brushes_to_model :: (brushes: [..]Map_File_Brush, model: *Model) -> success: bool
+{
+    for *brushes
+    {
+        obj := array_add(*model.objects);
+
+        for *poly: it.polys
+        {
+            if poly.vertices.count < 3
+            {
+                log_core_error("Brush poly has less than 3 vertices; skipping.");
+                continue;
+            }
+
+            poly.center = .{0.0, 0.0, 0.0};
+            for poly.vertices
+                poly.center += it.position;
+            poly.center.x /= poly.vertices.count;
+            poly.center.y /= poly.vertices.count;
+            poly.center.z /= poly.vertices.count;
+
+            for 0..(poly.vertices.count - 3)
+            {
+                dirToCenter := normalize(poly.vertices[it].position - poly.center);
+                planeNormal, planeDistance := CreatePlane(poly.vertices[it].position, poly.center, poly.center + poly.normal);
+
+                smallestAngle: float64 = -1;
+                smallest: s32 = -1;
+
+                for j: it+1..(poly.vertices.count - 1)
+                {
+                    jPos := poly.vertices[j].position;
+                    dist := dot(planeNormal, jPos) - planeDistance;
+                    if dist < 0.001
+                        continue;
+                    jDirToCenter := normalize(jPos - poly.center);
+                    angle := dot(dirToCenter, jDirToCenter);
+
+                    if smallest == -1 || angle > smallestAngle
+                    {
+                        smallestAngle = angle;
+                        smallest = xx j;
+                    }
+                }
+
+                if smallest == -1
+                {
+                    log_core_error("Failed to find a valid vertex for triangulation of brush poly at vertex %/%.", it, poly.vertices.count);
+                    return false;
+                }
+
+                swap(*poly.vertices[it+1], *poly.vertices[smallest]);
+            }
+
+            // Verts are sorted, but we might need to reverse them.
+            _, norm := poly_compute_normal(poly);
+            if dot(norm, poly.normal) < 0.0
+                reverse_array(*poly.vertices);
+
+            baseIdx := obj.vertices.count;
+
+            for poly.vertices
+            {
+                outVert := array_add(*obj.vertices);
+                outVert.position = it.position * 0.1; // mware(@todo): What's the correct scale?
+                outVert.normal   = poly.normal;       // Also, we need to pull out this transformation into a function so we can use it for entity coords.
+                outVert.uv       = .{0.0, 0.0}; // mware(@todo)
+            }
+
+            for i: 0..(poly.vertices.count - 3)
+            {
+                array_add(*obj.indices, xx (baseIdx));
+                array_add(*obj.indices, xx (baseIdx + i + 1));
+                array_add(*obj.indices, xx (baseIdx + i + 2));
+            }
+        }
+    }
+
+    return true;
+}
+
+poly_compute_normal :: (poly: *Map_Conversion_Poly) -> success: bool, normal: Vector3
+{
+    norm: Vector3;
+    centerOfMass: Vector3;
+    magnitude: float64;
+    i, j: s32;
+
+    if poly.vertices.count < 3
+        return false, .{0.0, 0.0, 0.0};
+
+    for *poly.vertices
+    {
+        j = xx (it_index + 1);
+        if j >= poly.vertices.count
+            j = 0;
+        norm.x += (it.position.y - poly.vertices[j].position.y) * (it.position.z + poly.vertices[j].position.z);
+        norm.y += (it.position.z - poly.vertices[j].position.z) * (it.position.x + poly.vertices[j].position.x);
+        norm.z += (it.position.x - poly.vertices[j].position.x) * (it.position.y + poly.vertices[j].position.y);
+        centerOfMass += it.position;
+    }
+
+    if abs(norm.x) < 0.0001 && abs(norm.y) < 0.0001 && abs(norm.z) < 0.0001
+        return false, .{0.0, 0.0, 0.0};
+
+    magnitude = sqrt(norm.x * norm.x + norm.y * norm.y + norm.z * norm.z);
+
+    if magnitude < 0.0001
+        return false, .{0.0, 0.0, 0.0};
+
+    norm         /= cast(float) magnitude;
+    centerOfMass /= cast(float) poly.vertices.count;
+
+    return true, norm;
+}
+
+MAP_FORMAT :: "tmap";
+
 #scope_file
 
 #import "Basic";
 #import "Utility";
+#import "Hash";
 #import "Hash_Table";
+#import "Math";
+#import "Random";

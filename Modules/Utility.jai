@@ -139,6 +139,23 @@ humanise_camel_case :: (input: string) -> output: string
     return builder_to_string(*outputBuilder);
 }
 
+// #run
+// {
+//     test: [..]s32;
+//     array_add(*test, 1);
+//     array_add(*test, 2);
+//     array_add(*test, 3);
+//     log("test = %", test);
+//     reverse_array(*test);
+//     log("test reverse = %", test);
+// }
+
+reverse_array :: (array: *[..]$T)
+{
+    for i: 0..(array.count / 2) - 1
+        swap(*array.*[i], *array.*[array.count - 1 - i]);
+}
+
 DegToRad :: (degrees: float) -> float #expand
 {
     return degrees * (3.14159 / 180.0);
