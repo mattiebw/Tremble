@@ -270,6 +270,11 @@ get_string_until_newline :: (str: *string, $ShouldAdvance: bool) -> string
         return slice(str.*, 0, count);
 }
 
+xyz :: (vec: Vector4) -> Vector3 #expand
+{
+    return .{vec.x, vec.y, vec.z};
+}
+
 #scope_file
 
 #import "Basic";

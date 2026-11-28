@@ -22,8 +22,8 @@ Map_File_Brush_Face :: struct
     uAxis:   Vector4;
     vAxis:   Vector4;
     rot:     float;
-    xScale:  float;
-    yScale:  float;
+    xScale:  float = 1;
+    yScale:  float = 1;
 
     // Used for mesh generation
     normal:   Vector3;
@@ -466,7 +466,7 @@ brush_to_verts :: (brush: *Map_File_Brush) -> success: bool
                 if illegal
                     continue;
 
-                add_to_poly :: (poly: *Map_Conversion_Poly, newVert: Vector3)
+                add_to_poly :: (poly: *Map_Conversion_Poly, newVert: Vector3, fromFace: *Map_File_Brush_Face)
                 {
                     for poly.vertices
                     {
@@ -476,11 +476,17 @@ brush_to_verts :: (brush: *Map_File_Brush) -> success: bool
 
                     outVert := array_add(*poly.vertices);
                     outVert.position = newVert;
+
+                    uv: Vector2;
+                    TEX_WIDTH, TEX_HEIGHT: float : 128; // mware(@todo): This should be the actual texture size.
+                    uv.x = ((dot(newVert, xyz(fromFace.uAxis)) / TEX_WIDTH)  / fromFace.xScale) + (fromFace.uAxis.w / TEX_WIDTH);
+                    uv.y = ((dot(newVert, xyz(fromFace.vAxis)) / TEX_HEIGHT) / fromFace.yScale) + (fromFace.vAxis.w / TEX_HEIGHT);
+                    outVert.uv = uv;
                 }
 
-                add_to_poly(*brush.polys[i], newVert);
-                add_to_poly(*brush.polys[j], newVert);
-                add_to_poly(*brush.polys[k], newVert);
+                add_to_poly(*brush.polys[i], newVert, *brush.faces[i]);
+                add_to_poly(*brush.polys[j], newVert, *brush.faces[j]);
+                add_to_poly(*brush.polys[k], newVert, *brush.faces[k]);
             }
         }
     }
@@ -554,7 +560,7 @@ brushes_to_model :: (brushes: [..]Map_File_Brush, model: *Model) -> success: boo
                 outVert := array_add(*obj.vertices);
                 outVert.position = it.position * 0.1; // mware(@todo): What's the correct scale?
                 outVert.normal   = poly.normal;       // Also, we need to pull out this transformation into a function so we can use it for entity coords.
-                outVert.uv       = .{0.0, 0.0}; // mware(@todo)
+                outVert.uv       = it.uv;
             }
 
             for i: 0..(poly.vertices.count - 3)
