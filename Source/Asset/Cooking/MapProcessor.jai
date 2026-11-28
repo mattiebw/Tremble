@@ -437,14 +437,14 @@ compute_intersection :: (a: *Map_File_Brush_Face, b: *Map_File_Brush_Face, c: *M
 
 brush_to_verts :: (brush: *Map_File_Brush) -> success: bool
 {
-    for i: 0..brush.faces.count - 1
+    for i: 0..brush.faces.count - 3
     {
-        for j: 0..brush.faces.count - 1
+        for j: i..brush.faces.count - 2
         {
             if i == j
                 continue;
 
-            for k: 0..brush.faces.count - 1
+            for k: j..brush.faces.count - 1
             {
                 if k == i || k == j
                     continue;
@@ -466,21 +466,21 @@ brush_to_verts :: (brush: *Map_File_Brush) -> success: bool
                 if illegal
                     continue;
 
-                dupe := false;
-                for brush.polys[i].vertices
+                add_to_poly :: (poly: *Map_Conversion_Poly, newVert: Vector3)
                 {
-                    if distance_squared(it.position, newVert) < 0.0001
+                    for poly.vertices
                     {
-                        dupe = true;
-                        break;
+                        if distance_squared(it.position, newVert) < 0.0001
+                            return;
                     }
-                }
-                if dupe
-                    continue;
 
-                outVert := array_add(*brush.polys[i].vertices);
-                // log("Adding vertex % to brush poly % (from faces %, %, %)", newVert, i, i, j, k);
-                outVert.position = newVert;
+                    outVert := array_add(*poly.vertices);
+                    outVert.position = newVert;
+                }
+
+                add_to_poly(*brush.polys[i], newVert);
+                add_to_poly(*brush.polys[j], newVert);
+                add_to_poly(*brush.polys[k], newVert);
             }
         }
     }
