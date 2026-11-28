@@ -20,7 +20,7 @@ Camera :: struct
     rotation:    Vector3;
     verticalFov: float = 90.0;
     nearPlane:   float = 0.1;
-    farPlane:    float = 100.0;
+    farPlane:    float = 3000.0;
 }
 
 Transforms :: struct
