@@ -22,9 +22,7 @@ MapEntity :: struct @Entity
     using #as  primEntity: PrimitiveEntity;
 
     map: Asset_Ref(MapAsset);
-
-    transform = .{rotation = .{-90, 0, 0}};
-
+    
     render = (e: *Entity, renderer: *Renderer)
     {
         map := cast(*MapEntity) e;

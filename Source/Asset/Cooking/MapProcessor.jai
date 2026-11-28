@@ -64,8 +64,10 @@ map_file_free :: (file: *Map_File)
         for it.brushes
         {
             array_free(it.faces);
+            array_free(it.polys);
         }
         array_free(it.brushes);
+        table_reset(*it.properties);
     }
     array_free(file.entities);
 }
@@ -494,6 +496,13 @@ brush_to_verts :: (brush: *Map_File_Brush) -> success: bool
     return true;
 }
 
+MAP_TO_TREMBLE_SCALE :: 0.1;
+
+MapCoordToTrembleCoord :: (coord: Vector3) -> Vector3 #expand
+{
+    return .{coord.x * MAP_TO_TREMBLE_SCALE, coord.z * MAP_TO_TREMBLE_SCALE, -coord.y * MAP_TO_TREMBLE_SCALE};
+}
+
 brushes_to_model :: (brushes: [..]Map_File_Brush, model: *Model) -> success: bool
 {
     for *brushes
@@ -558,8 +567,8 @@ brushes_to_model :: (brushes: [..]Map_File_Brush, model: *Model) -> success: boo
             for poly.vertices
             {
                 outVert := array_add(*obj.vertices);
-                outVert.position = it.position * 0.1; // mware(@todo): What's the correct scale?
-                outVert.normal   = poly.normal;       // Also, we need to pull out this transformation into a function so we can use it for entity coords.
+                outVert.position = MapCoordToTrembleCoord(it.position);
+                outVert.normal   = poly.normal;
                 outVert.uv       = it.uv;
             }
 
