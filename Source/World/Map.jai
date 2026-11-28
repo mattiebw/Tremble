@@ -44,6 +44,7 @@ load_map_asset :: (using map: *MapAsset, path: string) -> success: bool, error: 
         log_core_error("Failed to read map file '%'", path);
         return false, "Failed to read map file";
     }
+    defer free(data);
     
     success, error := load_model_from_file(*map.worldBrushes, path);
     if !success
@@ -70,6 +71,7 @@ write_map_asset :: (using map: *MapAsset, path: string) -> success: bool, error:
 unload_map_asset :: (using map: *MapAsset)
 {
     free_model(*map.worldBrushes);
+    free_mesh_array(map.worldMeshes);
 }
 
 process_map :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool

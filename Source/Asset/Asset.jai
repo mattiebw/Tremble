@@ -350,8 +350,7 @@ unload_asset :: (asset: *Asset)
 
 unload_model_asset :: (asset: *ModelAsset)
 {
-    for *asset.meshes
-        free_mesh(it);
+    free_mesh_array(asset.meshes);
     free_model(*asset.model);
 }
 
