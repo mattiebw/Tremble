@@ -7,6 +7,7 @@ Map_File_Entity :: struct
 {
     properties: Table(string, string);
     brushes:    [..]Map_File_Brush;
+    materials:  [..]string;
 }
 
 Map_File_Brush :: struct
@@ -35,6 +36,7 @@ Map_Conversion_Poly :: struct
     vertices: [..]Map_Conversion_Poly_Vertex;
     normal:   Vector3;
     center:   Vector3;
+    material: string;
 }
 
 Map_Conversion_Poly_Vertex :: struct
@@ -120,12 +122,15 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
         return false;
     }
 
-    success = brushes_to_model(worldspawn.brushes, *asset.worldBrushes);
+    success = brushes_to_model(worldspawn.brushes, *worldspawn.materials, *asset.worldBrushes);
     if !success
     {
         array_add(*info.errors, tprint("Failed to convert worldspawn brushes to meshes.", info.inPath));
         return false;
     }
+
+    for worldspawn.materials
+        array_add(*asset.worldMaterials, .{id = HashAssetPathOr(tprint("Materials/World/%", it), "Materials/Default")});
 
     path := path_strip_filename(info.outPath);
     make_directory_if_it_does_not_exist(path, true);
@@ -407,6 +412,7 @@ preprocess_brushes :: (file: *Map_File)
                 it.normal = normal;
                 it.distance = distance;
                 brush.polys[it_index].normal = normal;
+                brush.polys[it_index].material = it.texName;
             }
         }
     }
@@ -503,11 +509,11 @@ MapCoordToTrembleCoord :: (coord: Vector3) -> Vector3 #expand
     return .{coord.x * MAP_TO_TREMBLE_SCALE, coord.z * MAP_TO_TREMBLE_SCALE, -coord.y * MAP_TO_TREMBLE_SCALE};
 }
 
-brushes_to_model :: (brushes: [..]Map_File_Brush, model: *Model) -> success: bool
+brushes_to_model :: (brushes: [..]Map_File_Brush, materials: *[..]string, model: *Model) -> success: bool
 {
     for *brushes
     {
-        mesh := array_add(*model.meshes);
+        obj := array_add(*model.objects);
 
         for *poly: it.polys
         {
@@ -516,6 +522,18 @@ brushes_to_model :: (brushes: [..]Map_File_Brush, model: *Model) -> success: boo
                 log_core_error("Brush poly has less than 3 vertices; skipping.");
                 continue;
             }
+
+            found, matIndex := array_find(materials.*, poly.material);
+            mesh: *Object;
+            if !found
+            {
+                matIndex = xx materials.count;
+                array_add(materials, poly.material);
+                mesh = array_add(*model.meshes);
+                mesh.materialIndex = xx matIndex;
+            }
+            else
+                mesh = *model.meshes[matIndex];
 
             poly.center = .{0.0, 0.0, 0.0};
             for poly.vertices
@@ -562,21 +580,30 @@ brushes_to_model :: (brushes: [..]Map_File_Brush, model: *Model) -> success: boo
             if dot(norm, poly.normal) < 0.0
                 reverse_array(*poly.vertices);
 
-            baseIdx := mesh.vertices.count;
+            baseIdx := obj.vertices.count;
+            baseIdxMesh := mesh.vertices.count;
 
             for poly.vertices
             {
-                outVert := array_add(*mesh.vertices);
+                outVert := array_add(*obj.vertices);
                 outVert.position = MapCoordToTrembleCoord(it.position);
                 outVert.normal   = poly.normal;
                 outVert.uv       = it.uv;
+                
+                meshVert := array_add(*mesh.vertices);
+                meshVert.position = MapCoordToTrembleCoord(it.position);
+                meshVert.normal   = poly.normal;
+                meshVert.uv       = it.uv;
             }
 
             for i: 0..(poly.vertices.count - 3)
             {
-                array_add(*mesh.indices, xx (baseIdx));
-                array_add(*mesh.indices, xx (baseIdx + i + 1));
-                array_add(*mesh.indices, xx (baseIdx + i + 2));
+                array_add(*obj.indices, xx (baseIdx));
+                array_add(*obj.indices, xx (baseIdx + i + 1));
+                array_add(*obj.indices, xx (baseIdx + i + 2));
+                array_add(*mesh.indices, xx (baseIdxMesh));
+                array_add(*mesh.indices, xx (baseIdxMesh + i + 1));
+                array_add(*mesh.indices, xx (baseIdxMesh + i + 2));
             }
         }
     }

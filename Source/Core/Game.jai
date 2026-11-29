@@ -101,7 +101,7 @@ init_game :: (using game: *Game) -> bool
     // log_core("Created player entity with ID % and health %", player.id, player.health);
 
     map := cast(*MapEntity) new_entity_in_container(*world.entities, MapEntity);
-    map.map = get_asset_from_path(MapAsset, "Maps/zoo_npcs");
+    map.map = get_asset_from_path(MapAsset, "Maps/TexturedTest");
 
     return true;
 }

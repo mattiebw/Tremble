@@ -148,6 +148,8 @@ fgd_free :: (fgd: *FGD)
     array_free(fgd.entities);
 }
 
+WORLD_TEXTURE_BASEDIR :: "Textures/World";
+
 #scope_file
 
 #import "Basic";

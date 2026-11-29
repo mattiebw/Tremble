@@ -57,27 +57,27 @@ load_model_from_file :: (using model: *Model, path: string) -> success: bool, er
     return success, error;
 }
 
-load_model :: (using model: *Model, inData: string) -> success: bool, error: string
+load_model :: (using model: *Model, inData: string) -> success: bool, error: string, outData: string
 {
     data := inData;
 
     // Ok, now we can start parsing the model file.
     // First, check that we have enough data for the header.
     if data.count < size_of(Model_File_Header)
-        return false, tprint("Model file is invalid; not enough data for header.");
+        return false, tprint("Model file is invalid; not enough data for header."), data;
 
     // Read the header and check that the magic matches.
     header := ReadFromStr(*data, Model_File_Header);
     if header.magic != MODEL_FILE_MAGIC
-        return false, tprint("Model file does not have the correct magic number.");
+        return false, tprint("Model file does not have the correct magic number."), data;
     if header.version != MODEL_FILE_VERSION
-        return false, tprint("Model file is not the correct version (was %, needs %).", header.version, MODEL_FILE_VERSION);
+        return false, tprint("Model file is not the correct version (was %, needs %).", header.version, MODEL_FILE_VERSION), data;
 
     // Safe guard against maliciously crafted files that could cause us to allocate too much memory.
     if header.objectCount > MODEL_MAX_OBJECT_COUNT
-        return false, tprint("Model file is invalid; model count % is too large (limit: %).", header.objectCount, MODEL_MAX_OBJECT_COUNT);
+        return false, tprint("Model file is invalid; model count % is too large (limit: %).", header.objectCount, MODEL_MAX_OBJECT_COUNT), data;
     if header.meshCount > MODEL_MAX_OBJECT_COUNT
-        return false, tprint("Model file is invalid; mesh count % is too large (limit: %).", header.meshCount, MODEL_MAX_OBJECT_COUNT);
+        return false, tprint("Model file is invalid; mesh count % is too large (limit: %).", header.meshCount, MODEL_MAX_OBJECT_COUNT), data;
 
     // Allocate the memory for our objects.
     array_resize(*model.objects, header.objectCount);
@@ -131,20 +131,20 @@ load_model :: (using model: *Model, inData: string) -> success: bool, error: str
     {
         success, error := parse_object(*data, it, it_index);
         if !success
-            return false, error;
+            return false, error, data;
     }
 
     for *model.meshes
     {
         success, error := parse_object(*data, it, it_index);
         if !success
-            return false, error;
+            return false, error, data;
     }
 
     // We're done - but if there's any data left over, then the file is invalid.
     if data.count != 0
-        return false, tprint("Model file has % extra bytes at the end.", data.count);
-    else return true, "";
+        return false, tprint("Model file has % extra bytes at the end.", data.count), data;
+    else return true, "", data;
 }
 
 // mware(@todo): Check against the model file limits when serializing, and return an error if we exceed them. This is to prevent maliciously crafted models from causing us to allocate too much memory.

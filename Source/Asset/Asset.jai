@@ -260,7 +260,7 @@ process_texture :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: boo
         return true, false;
     }
     add_asset_with_path(loadInfo.relPath, *textureAsset);
-    log_core("Loaded texture: %, id: %", loadInfo.relPath, textureAsset.id);
+    // log_core("Loaded texture: %, id: %", loadInfo.relPath, textureAsset.id);
 
     return true, true;
 } @AssetLoader
@@ -279,7 +279,7 @@ process_image :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
     }
 
     imageAsset.data.count = imageAsset.width * imageAsset.height * imageAsset.channels;
-    log_core("Loaded image: % (width: %, height: %, channels: %, size: % bytes)", loadInfo.relPath, imageAsset.width, imageAsset.height, imageAsset.channels, imageAsset.data.count);
+    // log_core("Loaded image: % (width: %, height: %, channels: %, size: % bytes)", loadInfo.relPath, imageAsset.width, imageAsset.height, imageAsset.channels, imageAsset.data.count);
 
     add_asset_with_path(loadInfo.relPath, *imageAsset);
 

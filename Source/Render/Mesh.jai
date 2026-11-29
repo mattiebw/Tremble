@@ -13,6 +13,7 @@ load_meshes_from_model :: (model: *Model) -> meshes: [..]Mesh
     {
         mesh := array_add(*out);
         mesh.indexCount = xx it.indices.count;
+        mesh.materialIndex = it.materialIndex;
 
         glGenVertexArrays(1, *mesh.vao);
         glGenBuffers(1, *mesh.vbo);
