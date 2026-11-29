@@ -5,24 +5,15 @@
 MaterialAsset :: struct @Asset
 {
     using #as asset: Asset;
-    shader: Asset_Ref(ShaderAsset);
-    albedos: [..]Asset_Ref(TextureAsset);
 
-    // GL stuff
-    albedoList: [..]GLuint64;
-    albedoListBuffer: GLuint;
+    shader: Asset_Ref(ShaderAsset);
+    albedo: Asset_Ref(TextureAsset);
+    normal: Asset_Ref(TextureAsset);
 }
 
 unload_material_asset :: (asset: *MaterialAsset)
 {
-    if asset.albedoListBuffer != 0
-    {
-        glDeleteBuffers(1, *asset.albedoListBuffer);
-        asset.albedoListBuffer = 0;
-    }
-
-    array_free(asset.albedoList);
-    array_free(asset.albedos);
+    // No-op for now
 }
 
 process_material :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
@@ -48,32 +39,12 @@ process_material :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bo
     return true, true;
 } @AssetLoader
 
-postprocess_material :: (using material: *MaterialAsset, renderer: *Renderer)
-{
-    array_resize(*material.albedoList, material.albedos.count);
-
-    for texRef: material.albedos
-    {
-        if !texRef.asset
-        {
-            log_core_error("Material asset has invalid texture reference at index %", it_index);
-            continue;
-        }
-
-        material.albedoList[it_index] = texRef.asset.texture.handle;
-    }
-
-    glGenBuffers(1, *material.albedoListBuffer);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, material.albedoListBuffer);
-    glNamedBufferData(material.albedoListBuffer, xx size_of(GLuint64) * material.albedoList.count, material.albedoList.data, GL_STATIC_DRAW);
-}
-
 material_serialise :: (using material: *MaterialAsset, builder: *String_Builder)
 {
     append_raw(builder, MATERIAL_MAGIC);
     append(builder, xx *material.shader, xx size_of(Asset_Ref(ShaderAsset)));
-    append(builder, xx *material.albedos.count, xx size_of(s64));
-    append(builder, xx material.albedos.data, xx size_of(Asset_Ref(TextureAsset)) * material.albedos.count);
+    append(builder, xx *material.albedo, xx size_of(Asset_Ref(TextureAsset)));
+    append(builder, xx *material.normal, xx size_of(Asset_Ref(TextureAsset)));
 }
 
 material_deserialise :: (using material: *MaterialAsset, inData: *u8, size: s64) -> success: bool
@@ -83,7 +54,7 @@ material_deserialise :: (using material: *MaterialAsset, inData: *u8, size: s64)
         count = size
     };
 
-    MATERIAL_SIZE :: size_of(type_of(MATERIAL_MAGIC)) + size_of(Asset_Ref(ShaderAsset)) + size_of(s64);
+    MATERIAL_SIZE :: size_of(type_of(MATERIAL_MAGIC)) + size_of(Asset_Ref(ShaderAsset)) + (size_of(Asset_Ref(TextureAsset)) * 2);
 
     if size < MATERIAL_SIZE
     {
@@ -99,16 +70,8 @@ material_deserialise :: (using material: *MaterialAsset, inData: *u8, size: s64)
     }
 
     material.shader = ReadFromStr(*data, Asset_Ref(ShaderAsset)).*;
-    texCount := ReadFromStr(*data, s64).*;
-    texDataSize := xx size_of(Asset_Ref(TextureAsset)) * texCount;
-    if data.count < texDataSize
-    {
-        log_core_error("Material data is too small to contain % texture references. Was given % bytes, but expected at least % bytes.", texCount, data.count, texDataSize);
-        return false;
-    }
-    // mware(@todo): Safety check texCount to ensure it is not too large, to avoid OOM or other issues.
-    array_resize(*material.albedos, texCount);
-    memcpy(material.albedos.data, data.data, texDataSize);
+    material.albedo = ReadFromStr(*data, Asset_Ref(TextureAsset)).*;
+    material.normal = ReadFromStr(*data, Asset_Ref(TextureAsset)).*;
 
     return true;
 }
@@ -121,7 +84,8 @@ bind_material :: (using renderer: *Renderer, material: *MaterialAsset)
         return;
 
     glUseProgram(mat.shader.asset.shader.programId);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, mat.albedoListBuffer); // mware(@todo): Hardcoded! :(
+    glBindTextureUnit(1, mat.albedo.asset.texture.id);
+    glBindTextureUnit(2, mat.normal.asset.texture.id);
 
     renderer.currentMaterial = mat;
 }

@@ -32,7 +32,6 @@ load_meshes_from_model :: (model: *Model) -> meshes: [..]Mesh
         glVertexAttribPointer( 0, 3, GL_FLOAT, GL_FALSE, size_of(Vertex), xx 0);
         glVertexAttribPointer( 1, 3, GL_FLOAT, GL_FALSE, size_of(Vertex), xx #run offset_of(Vertex, "normal"));
         glVertexAttribPointer( 2, 2, GL_FLOAT, GL_FALSE, size_of(Vertex), xx #run offset_of(Vertex, "uv"));
-        glVertexAttribIPointer(3, 1, GL_UNSIGNED_INT, size_of(Vertex), xx #run offset_of(Vertex, "textureId"));
     }
 
     return out;

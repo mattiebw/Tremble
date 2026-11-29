@@ -3,7 +3,6 @@ struct VertexInput
     float3 position : POSITION;
     float3 normal   : NORMAL;
     float2 uv       : TEXCOORD0;
-    uint texId      : TEXID;
 };
 
 struct VertexOutput
@@ -11,7 +10,6 @@ struct VertexOutput
     float4 position : SV_POSITION;
     float3 normal   : NORMAL;
     float2 uv       : TEXCOORD0;
-    uint texId      : TEXID;
 };
 
 struct Transform
@@ -20,18 +18,9 @@ struct Transform
     row_major float4x4 model;
 }
 
-__glsl_extension(GL_ARB_bindless_texture)
-float4 sampleBindless(uint2 handle, float2 uv)
-{
-    __target_switch
-    {
-    case glsl:
-        __intrinsic_asm "texture(sampler2D($0), $1)";
-    }
-}
-
 [[vk::binding(0)]] ConstantBuffer<Transform> gTransform;
-[[vk::binding(1)]] StructuredBuffer<uint2> gTexHandles;
+[[vk::binding(1)]] Sampler2D gAlbedo;
+[[vk::binding(2)]] Sampler2D gNormal;
 
 [shader("vertex")]
 VertexOutput vertexMain(VertexInput input)
@@ -44,14 +33,13 @@ VertexOutput vertexMain(VertexInput input)
 
     output.normal = mul(gTransform.model, float4(input.normal, 0.0)).xyz;
     output.uv = input.uv;
-    output.texId = input.texId;
     return output;
 }
 
 [shader("pixel")]
 float4 pixelMain(VertexOutput input) : SV_TARGET
 {
-    float4 albedo = sampleBindless(gTexHandles[input.texId], input.uv);
+    float4 albedo = gAlbedo.Sample(input.uv);
 
     float3 lightDir = normalize(float3(0.4, 0.8, 0.3));
     float3 normal = normalize(input.normal);

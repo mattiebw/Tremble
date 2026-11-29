@@ -1,6 +1,4 @@
 {
     "shader": "Shaders/Default",
-    "albedos": [
-        "Textures/Missing"
-    ]
+    "albedo": "Textures/Missing"
 }

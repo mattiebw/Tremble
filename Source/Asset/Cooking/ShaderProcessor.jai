@@ -29,7 +29,7 @@ shader_processor_cook :: (cookerState: *void, info: *Asset_Cook_Info) -> success
     state := cast(*Shader_Processor_State) cookerState;
     outWithExtension := path_ensure_extension(info.outPath, SHADER_FORMAT);
 
-    useSpirV := false;
+    useSpirV := true;
     if info.hasMeta
     {
         if info.meta.type != .OBJECT
@@ -72,7 +72,10 @@ shader_processor_cook :: (cookerState: *void, info: *Asset_Cook_Info) -> success
     options: [..]CompilerOptionEntry;
     defer array_free(options);
     if useSpirV
-        array_add(*options, .{ .EmitSpirvDirectly,  .{ .Int, 1, 0, null, null } });
+    {
+        array_add(*options, .{ .EmitSpirvDirectly,       .{ .Int, 1, 0, null, null } });
+        array_add(*options, .{ .VulkanUseEntryPointName, .{ .Int, 1, 0, null, null } });
+    }
     array_add(*options, .{ .MatrixLayoutColumn, .{ .Int, 1, 0, null, null } });
     array_add(*options, .{ .MatrixLayoutRow,    .{ .Int, 0, 0, null, null } });
     sessionDesc.compilerOptionEntries    = options.data;

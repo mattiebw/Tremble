@@ -190,6 +190,11 @@ unload_assets :: ()
     };
 }
 
+HashAssetPathOr :: (path: string, fallback: string) -> u64 #expand
+{
+    return ifx path.count == 0 then HashAssetPath(fallback) else native_XXH64(path.data, xx path.count, ASSET_HASH_SEED);
+}
+
 HashAssetPath :: (path: string) -> u64 #expand
 {
     return ifx path.count == 0 then 0 else native_XXH64(path.data, xx path.count, ASSET_HASH_SEED);

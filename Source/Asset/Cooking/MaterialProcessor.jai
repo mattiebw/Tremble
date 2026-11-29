@@ -1,7 +1,8 @@
 Material_Source :: struct
 {
     shader: string;
-    albedos: [..]string;
+    albedo: string;
+    normal: string;
 }
 
 material_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
@@ -14,13 +15,9 @@ material_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bo
     }
 
     asset: MaterialAsset;
-    asset.shader.id = HashAssetPath(material.shader);
-    for material.albedos
-    {
-        texRef: Asset_Ref(TextureAsset);
-        texRef.id = HashAssetPath(it);
-        array_add(*asset.albedos, texRef);
-    }
+    asset.shader.id = HashAssetPathOr(material.shader,     "Shaders/Default");
+    asset.albedo.id = HashAssetPathOr(material.albedo, "Textures/Missing");
+    asset.normal.id = HashAssetPathOr(material.normal, "Textures/Blank_N");
 
     builder: String_Builder;
     material_serialise(*asset, *builder);
