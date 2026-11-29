@@ -2,8 +2,8 @@ PropEntity :: struct @Entity
 {
     using #as  primEntity: PrimitiveEntity;
 
-    model:    Asset_Ref(ModelAsset);    @FGDModel
-    material: Asset_Ref(MaterialAsset);
+    model:     Asset_Ref(ModelAsset);          @FGDModel
+    materials: [..]Asset_Ref(MaterialAsset);
 
     update = (e: *Entity, dt: float64)
     {
@@ -15,10 +15,7 @@ PropEntity :: struct @Entity
     {
         prop := cast(*PropEntity) e;
 
-        for *prop.model.asset.meshes
-        {
-            draw_mesh(renderer, it, *prop.transform, prop.material.asset);
-        }
+        draw_model(renderer, prop.model.asset, *prop.transform, prop.materials);
     };
 }
 

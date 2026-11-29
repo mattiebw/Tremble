@@ -31,8 +31,8 @@ Asset :: struct @Asset
 ModelAsset :: struct @Asset
 {
     using #as asset: Asset;
-    model: Model;
-    meshes: [..]Mesh;
+    model:    Model;
+    glMeshes: [..]Mesh;
 }
 
 TextureAsset :: struct @Asset
@@ -319,7 +319,7 @@ process_model :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
     }
 
     // Then load the meshes of the model onto the GPU.
-    model.meshes = load_meshes_from_model(*model.model);
+    model.glMeshes = load_meshes_from_model(*model.model);
 
     add_asset_with_path(loadInfo.relPath, *model);
 
@@ -333,7 +333,7 @@ unload_asset :: (asset: *Asset)
 
 unload_model_asset :: (asset: *ModelAsset)
 {
-    free_mesh_array(asset.meshes);
+    free_mesh_array(asset.glMeshes);
     free_model(*asset.model);
 }
 

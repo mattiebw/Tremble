@@ -507,7 +507,7 @@ brushes_to_model :: (brushes: [..]Map_File_Brush, model: *Model) -> success: boo
 {
     for *brushes
     {
-        obj := array_add(*model.objects);
+        mesh := array_add(*model.meshes);
 
         for *poly: it.polys
         {
@@ -562,11 +562,11 @@ brushes_to_model :: (brushes: [..]Map_File_Brush, model: *Model) -> success: boo
             if dot(norm, poly.normal) < 0.0
                 reverse_array(*poly.vertices);
 
-            baseIdx := obj.vertices.count;
+            baseIdx := mesh.vertices.count;
 
             for poly.vertices
             {
-                outVert := array_add(*obj.vertices);
+                outVert := array_add(*mesh.vertices);
                 outVert.position = MapCoordToTrembleCoord(it.position);
                 outVert.normal   = poly.normal;
                 outVert.uv       = it.uv;
@@ -574,9 +574,9 @@ brushes_to_model :: (brushes: [..]Map_File_Brush, model: *Model) -> success: boo
 
             for i: 0..(poly.vertices.count - 3)
             {
-                array_add(*obj.indices, xx (baseIdx));
-                array_add(*obj.indices, xx (baseIdx + i + 1));
-                array_add(*obj.indices, xx (baseIdx + i + 2));
+                array_add(*mesh.indices, xx (baseIdx));
+                array_add(*mesh.indices, xx (baseIdx + i + 1));
+                array_add(*mesh.indices, xx (baseIdx + i + 2));
             }
         }
     }

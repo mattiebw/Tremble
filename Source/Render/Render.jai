@@ -138,6 +138,15 @@ draw_mesh :: (using renderer: *Renderer, mesh: *Mesh, transform: *Transform, mat
     glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, null);
 }
 
+draw_model :: (using renderer: *Renderer, model: *ModelAsset, transform: *Transform, materials: []Asset_Ref(MaterialAsset))
+{
+    for *model.glMeshes
+    {
+        material := ifx materials && materials.count > it.materialIndex then materials[it.materialIndex].asset else renderer.defaultMaterial.asset;
+        draw_mesh(renderer, it, transform, material);
+    }
+}
+
 shutdown_renderer :: (using renderer: *Renderer)
 {
     if transformsUBO != 0

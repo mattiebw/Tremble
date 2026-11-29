@@ -13,18 +13,18 @@ model_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
     
     if scene.mNumMeshes > MODEL_MAX_OBJECT_COUNT
     {
-        array_add(*info.errors, tprint("Model '%' has too many objects (%); maximum is %.", info.inPath, scene.mNumMeshes, MODEL_MAX_OBJECT_COUNT));
+        array_add(*info.errors, tprint("Model '%' has too many meshes (%); maximum is %.", info.inPath, scene.mNumMeshes, MODEL_MAX_OBJECT_COUNT));
         return false;   
     }
 
     model: Model;
     defer free_model(*model);
-    array_resize(*model.objects, scene.mNumMeshes);
+    array_resize(*model.meshes, scene.mNumMeshes);
 
     for meshIndex : 0..scene.mNumMeshes - 1
     {
         mesh := scene.mMeshes[meshIndex];
-        outMesh := *model.objects[meshIndex];
+        outMesh := *model.meshes[meshIndex];
 
         if mesh.mNumVertices > OBJECT_MAX_VERTEX_COUNT
         {

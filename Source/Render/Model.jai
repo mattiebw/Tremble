@@ -7,9 +7,10 @@ Vertex :: struct
 
 Model_File_Header :: struct
 {
-    magic: u32;
-    version: u32;
-    modelCount: u32;
+    magic:            u32;
+    version:          u32;
+    objectCount:      u32;
+    meshCount:        u32; // If >0, then the model file also contains rendering meshes.
 }
 
 Object_Header :: struct
@@ -22,6 +23,7 @@ Object_Header :: struct
 Model :: struct
 {
     objects: [..]Object;
+    meshes:  [..]Object;
 }
 
 Object :: struct
@@ -72,21 +74,23 @@ load_model :: (using model: *Model, inData: string) -> success: bool, error: str
         return false, tprint("Model file is not the correct version (was %, needs %).", header.version, MODEL_FILE_VERSION);
 
     // Safe guard against maliciously crafted files that could cause us to allocate too much memory.
-    if header.modelCount > MODEL_MAX_OBJECT_COUNT
-        return false, tprint("Model file is invalid; model count % is too large (limit: %).", header.modelCount, MODEL_MAX_OBJECT_COUNT);
+    if header.objectCount > MODEL_MAX_OBJECT_COUNT
+        return false, tprint("Model file is invalid; model count % is too large (limit: %).", header.objectCount, MODEL_MAX_OBJECT_COUNT);
+    if header.meshCount > MODEL_MAX_OBJECT_COUNT
+        return false, tprint("Model file is invalid; mesh count % is too large (limit: %).", header.meshCount, MODEL_MAX_OBJECT_COUNT);
 
     // Allocate the memory for our objects.
-    array_resize(*model.objects, header.modelCount);
+    array_resize(*model.objects, header.objectCount);
+    array_resize(*model.meshes,  header.meshCount);
 
-    // Now, read each object.
-    for *model.objects
+    parse_object :: (data: *string, obj: *Object, it_index: s64) -> success: bool, error: string
     {
         // Check that we have enough data for the object header.
         if data.count < size_of(Object_Header)
-            return false, tprint("Model file is invalid; not enough data for object % header.", it_index);
+            return false, tprint("Model file is invalid; not enough data for object %'s header.", it_index);
 
         // Read the object header.
-        objectHeader := ReadFromStr(*data, Object_Header);
+        objectHeader := ReadFromStr(data, Object_Header);
 
         // Again, safe guard against maliciously crafted files that could cause us to allocate too much memory.
         if objectHeader.vertexCount > OBJECT_MAX_VERTEX_COUNT
@@ -95,11 +99,11 @@ load_model :: (using model: *Model, inData: string) -> success: bool, error: str
             return false, tprint("Model file is invalid; object % index count % is too large (limit: %).", it_index, objectHeader.indexCount, OBJECT_MAX_INDEX_COUNT);
 
         // Allocate the memory for the vertices and indices.
-        array_resize(*it.vertices, objectHeader.vertexCount);
-        array_resize(*it.indices, objectHeader.indexCount);
+        array_resize(*obj.vertices, objectHeader.vertexCount);
+        array_resize(*obj.indices, objectHeader.indexCount);
 
         // And take other data from the object header.
-        it.materialIndex = objectHeader.materialIndex;
+        obj.materialIndex = objectHeader.materialIndex;
 
         // Now, read the vertices and indices.
         // Check we have enough data, and then memcpy them directly into the arrays.
@@ -107,7 +111,7 @@ load_model :: (using model: *Model, inData: string) -> success: bool, error: str
         if data.count < vertDataSize
             return false, tprint("Model file is invalid; not enough data for object %'s % vertices.", it_index, objectHeader.vertexCount);
 
-        memcpy(it.vertices.data, data.data, vertDataSize);
+        memcpy(obj.vertices.data, data.data, vertDataSize);
         data.data += vertDataSize;
         data.count -= vertDataSize;
 
@@ -115,9 +119,26 @@ load_model :: (using model: *Model, inData: string) -> success: bool, error: str
         if data.count < indexDataSize
             return false, tprint("Model file is invalid; not enough data for object %'s % indices.", it_index, objectHeader.indexCount);
 
-        memcpy(it.indices.data, data.data, indexDataSize);
+        memcpy(obj.indices.data, data.data, indexDataSize);
         data.data += indexDataSize;
         data.count -= indexDataSize;
+
+        return true, "";
+    }
+
+    // Now, read each object.
+    for *model.objects
+    {
+        success, error := parse_object(*data, it, it_index);
+        if !success
+            return false, error;
+    }
+
+    for *model.meshes
+    {
+        success, error := parse_object(*data, it, it_index);
+        if !success
+            return false, error;
     }
 
     // We're done - but if there's any data left over, then the file is invalid.
@@ -129,16 +150,22 @@ load_model :: (using model: *Model, inData: string) -> success: bool, error: str
 // mware(@todo): Check against the model file limits when serializing, and return an error if we exceed them. This is to prevent maliciously crafted models from causing us to allocate too much memory.
 serialize_model :: (using model: *Model, writeFunc: #type (userData: *void, data: *void, size: s64) -> bool, userData: *void) -> success: bool
 {
-    header := Model_File_Header.{magic = MODEL_FILE_MAGIC, version = MODEL_FILE_VERSION, modelCount = xx model.objects.count};
+    header := Model_File_Header.{magic = MODEL_FILE_MAGIC, version = MODEL_FILE_VERSION, objectCount = xx model.objects.count, meshCount = xx model.meshes.count};
     success := writeFunc(userData, xx *header, size_of(Model_File_Header));
 
-    for model.objects
+    SerializeObject :: (obj: *Object) #expand
     {
-        objectHeader := Object_Header.{vertexCount = xx it.vertices.count, indexCount = xx it.indices.count, materialIndex = xx it.materialIndex};
+        objectHeader := Object_Header.{vertexCount = xx obj.vertices.count, indexCount = xx obj.indices.count, materialIndex = xx obj.materialIndex};
         success &= writeFunc(userData, xx *objectHeader, size_of(Object_Header));
-        success &= writeFunc(userData, xx it.vertices.data, it.vertices.count * size_of(Vertex));
-        success &= writeFunc(userData, xx it.indices.data, it.indices.count * size_of(u32));
+        success &= writeFunc(userData, xx obj.vertices.data, obj.vertices.count * size_of(Vertex));
+        success &= writeFunc(userData, xx obj.indices.data, obj.indices.count * size_of(u32));
     }
+
+    for *model.objects
+        SerializeObject(it);
+
+    for *model.meshes
+        SerializeObject(it);
 
     return success;
 }
@@ -167,7 +194,14 @@ free_model :: (using model: *Model)
         array_free(it.indices);
     }
 
+    for model.meshes
+    {
+        array_free(it.vertices);
+        array_free(it.indices);
+    }
+
     array_free(model.objects);
+    array_free(model.meshes);
 }
 
 #scope_file

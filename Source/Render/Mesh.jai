@@ -1,14 +1,15 @@
 Mesh :: struct
 {
     vao, vbo, ebo: u32;
-    indexCount: u32;
+    indexCount:    u32;
+    materialIndex: u32;
 }
 
 load_meshes_from_model :: (model: *Model) -> meshes: [..]Mesh
 {
     out: [..]Mesh;
 
-    for model.objects
+    for model.meshes
     {
         mesh := array_add(*out);
         mesh.indexCount = xx it.indices.count;
