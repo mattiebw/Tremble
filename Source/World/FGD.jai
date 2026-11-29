@@ -57,6 +57,12 @@ fgd_add_entity :: (fgd: *FGD, entityType: Type) -> bool
     }
 
     structInfo := cast(*Type_Info_Struct) typeInfo;
+    if array_find(structInfo.notes, "FGDIgnore")
+    {
+        log_core("Skipping entity type '%' because it has the 'FGDIgnore' note", structInfo.name);
+        return false;
+    }
+
     log_core("Adding entity type '%' to FGD", structInfo.name);
 
     if !array_find(structInfo.notes, "Entity")
@@ -72,7 +78,7 @@ fgd_add_entity :: (fgd: *FGD, entityType: Type) -> bool
 
     for structInfo.members
     {
-        if array_find(it.notes, "NoFGD")
+        if array_find(it.notes, "FGDIgnore")
             continue;
 
         prop := array_add(*ent.props);
@@ -122,7 +128,7 @@ fgd_write :: (fgd: *FGD, path: string) -> bool
         out := replace(MAIN_TEMPLATE, "(Base)", it.baseClass,, temp);
         out = replace(out, "(Name)", it.name,, temp);
         out = replace(out, "(Help)", it.help,, temp);
-        out = replace(out, "(Props)", trim_left(builder_to_string(*props,, temp), "\n"),, temp);
+        out = replace(out, "(Props)", trim_right(builder_to_string(*props,, temp), "\n\r"),, temp);
 
         append(*builder, out);
     }
@@ -146,3 +152,4 @@ fgd_free :: (fgd: *FGD)
 
 #import "Basic";
 #import "Utility";
+#import "String";

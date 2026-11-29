@@ -72,6 +72,11 @@ mouse_delta :: inline () -> delta: Vector2
     return mouseDelta;
 }
 
+mouse_wheel_delta :: inline () -> delta: Vector2
+{
+    return .{xx mouseWheelDeltaX, xx mouseWheelDeltaY};
+}
+
 #scope_file
 
 KEY_COUNT        :: SDL_Scancode.COUNT;

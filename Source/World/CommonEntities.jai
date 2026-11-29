@@ -2,7 +2,7 @@ PropEntity :: struct @Entity
 {
     using #as  primEntity: PrimitiveEntity;
 
-    model:    Asset_Ref(ModelAsset);
+    model:    Asset_Ref(ModelAsset);    @FGDModel
     material: Asset_Ref(MaterialAsset);
 
     update = (e: *Entity, dt: float64)
@@ -28,6 +28,7 @@ Player :: struct @Entity
 
     camera: Camera;
     health: float64 = 100;
+    speed: float64 = 5.0;
 
     transform = .{position = .{0, 0, 10}};
 
@@ -49,18 +50,21 @@ Player :: struct @Entity
         // log_core("Player rotation: %", transform.rotation);
 
         if key_is_pressed(.W)
-            transform.position += transform_forward(*transform) * (5.0 * dt);
+            transform.position += transform_forward(*transform) * (speed * dt);
         if key_is_pressed(.S)
-            transform.position -= transform_forward(*transform) * (5.0 * dt);
+            transform.position -= transform_forward(*transform) * (speed * dt);
         if key_is_pressed(.D)
-            transform.position += transform_right(*transform) * (5.0 * dt);
+            transform.position += transform_right(*transform) * (speed * dt);
         if key_is_pressed(.A)
-            transform.position -= transform_right(*transform) * (5.0 * dt);
+            transform.position -= transform_right(*transform) * (speed * dt);
 
         if key_is_pressed(.SPACE)
-            transform.position.y += xx (5.0 * dt);
+            transform.position.y += xx (speed * 0.5 * dt);
         if key_is_pressed(.LSHIFT)
-            transform.position.y -= xx (5.0 * dt);
+            transform.position.y -= xx (speed * 0.5 * dt);
+
+        d := mouse_wheel_delta();
+        speed += xx (d.y * 5);
 
         if key_is_pressed(.R)
         {

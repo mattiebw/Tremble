@@ -1,11 +1,11 @@
 Renderer :: struct
 {
-    game:            *Game;
-    glContext:       SDL_GLContext;
-    currentMaterial: *MaterialAsset;
-    camera:          *Camera;
-    vpMatrix:        Matrix4;
-    transformsUBO:   GLuint;
+    game:              *Game;
+    glContext:         SDL_GLContext;
+    currentMaterial:   *MaterialAsset;
+    camera:            *Camera;
+    vpMatrix:          Matrix4;
+    transformsUBO:     GLuint;
 
     // Test stuff
     hue: float;
@@ -68,7 +68,7 @@ init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
 
     // Create the transforms UBO
     glGenBuffers(1, *transformsUBO);
-
+    
     end := current_time_monotonic();
     log_render("OpenGL context creation took %ms.", to_milliseconds(end - now));
 
@@ -104,6 +104,8 @@ begin_frame :: (using renderer: *Renderer)
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     glEnable(GL_DEPTH_TEST);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
 }
 
 set_camera :: (using renderer: *Renderer, newCam: *Camera)
@@ -241,6 +243,6 @@ using gl;
 
 #import "Basic";
 #import "Color_Interpolation";
-#import "GL";
+#import "GL"(ENABLE_ALL_EXTENSIONS = true);
 #import "jai-sdl3";
 #import "Math";

@@ -69,6 +69,13 @@ init_game :: (using game: *Game) -> bool
 
     load_assets();
     resolve_assets();
+
+    // mware(@todo): temp (lol) hack
+    for *g_material_assets
+    {
+        postprocess_material(it, *renderer);
+    }
+    
     load_default_assets(*renderer);
 
     // All initialization was successful, so we can now show the window.
@@ -101,7 +108,7 @@ init_game :: (using game: *Game) -> bool
     // log_core("Created player entity with ID % and health %", player.id, player.health);
 
     map := cast(*MapEntity) new_entity_in_container(*world.entities, MapEntity);
-    map.map = get_asset_from_path(MapAsset, "Maps/Test");
+    map.map = get_asset_from_path(MapAsset, "Maps/zoo_npcs");
 
     return true;
 }

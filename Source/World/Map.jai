@@ -2,9 +2,10 @@ MapAsset :: struct @Asset
 {
     using #as asset: Asset;
 
-    worldBrushes: Model;
-    worldMeshes:  [..]Mesh;
-    entities:     [..]Map_Entity;
+    worldBrushes:  Model;
+    worldMeshes:   [..]Mesh;
+    worldMaterial: MaterialAsset;
+    entities:      [..]Map_Entity;
 }
 
 Map_Brush :: struct

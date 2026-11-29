@@ -28,9 +28,11 @@ load_meshes_from_model :: (model: *Model) -> meshes: [..]Mesh
         glEnableVertexAttribArray(0);
         glEnableVertexAttribArray(1);
         glEnableVertexAttribArray(2);
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, size_of(Vertex), xx 0);
-        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, size_of(Vertex), xx #run offset_of(Vertex, "normal"));
-        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, size_of(Vertex), xx #run offset_of(Vertex, "uv"));
+        glEnableVertexAttribArray(3);
+        glVertexAttribPointer( 0, 3, GL_FLOAT, GL_FALSE, size_of(Vertex), xx 0);
+        glVertexAttribPointer( 1, 3, GL_FLOAT, GL_FALSE, size_of(Vertex), xx #run offset_of(Vertex, "normal"));
+        glVertexAttribPointer( 2, 2, GL_FLOAT, GL_FALSE, size_of(Vertex), xx #run offset_of(Vertex, "uv"));
+        glVertexAttribIPointer(3, 1, GL_UNSIGNED_INT, size_of(Vertex), xx #run offset_of(Vertex, "textureId"));
     }
 
     return out;
@@ -55,5 +57,5 @@ free_mesh_array :: (meshes: []Mesh)
 using gl;
 
 #import "Basic";
-#import "GL";
+#import "GL"(ENABLE_ALL_EXTENSIONS = true);
 #import "Utility";

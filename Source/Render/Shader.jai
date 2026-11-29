@@ -69,8 +69,17 @@ shader_load :: (shaderFile: *Shader_File) -> success: bool, shader: Shader
         // Clear the OpenGL error state before calling glShaderBinary, as it can set an error if the binary format is not supported.
         while glGetError() != GL_NO_ERROR {}
 
-        glShaderBinary(1, *it.shaderId, GL_SHADER_BINARY_FORMAT_SPIR_V, shaderFile.data.data, xx shaderFile.data.count);
-        glSpecializeShader(it.shaderId, temp_c_string(it.entryPoint), 0, null, null);
+        if shaderFile.isSpirV
+        {
+            glShaderBinary(1, *it.shaderId, GL_SHADER_BINARY_FORMAT_SPIR_V, it.data.data, xx it.data.count);
+            glSpecializeShader(it.shaderId, temp_c_string(it.entryPoint), 0, null, null);
+        }
+        else
+        {
+            size: GLint = xx it.data.count;
+            glShaderSource(it.shaderId, 1, *it.data.data, *size);
+            glCompileShader(it.shaderId);
+        }
 
         error := glGetError();
         if error != GL_NO_ERROR
@@ -151,5 +160,5 @@ shader_free :: (shader: *Shader)
 using gl;
 
 #import "Basic";
-#import "GL";
+#import "GL"(ENABLE_ALL_EXTENSIONS = true);
 #import "Utility";

@@ -57,14 +57,6 @@ ShaderAsset :: struct @Asset
     shader: Shader;
 }
 
-MaterialAsset :: struct @Asset
-{
-    using #as asset: Asset;
-    shader: Asset_Ref(ShaderAsset);
-    albedo: Asset_Ref(TextureAsset);
-    normal: Asset_Ref(TextureAsset);
-}
-
 #insert #run -> string
 {
     builder: String_Builder;
@@ -108,9 +100,6 @@ load_assets :: ($ContentDir: string = "Content")
 
         log_core_error("No asset loader found for file: %", info.full_name);
     });
-    
-    test: Asset_Ref(TextureAsset);
-    resolve_asset_ref(*test);
 }
 
 resolve_assets :: ()
@@ -141,13 +130,24 @@ resolve_asset_refs :: (asset: *$T)
 
         for typeInfo.members
         {
-            if it.type.type != .STRUCT
-                continue;
-            memberStructInfo: *Type_Info_Struct = xx it.type;
-            if memberStructInfo.name != "Asset_Ref"
-                continue;
-            //append(*builder, tprint("log_core(\"Resolving asset reference for member %\");", it.name));
-            append(*builder, tprint("resolve_asset_ref(*asset.%);\n", it.name));
+            if it.type.type ==
+            {
+                case .STRUCT;
+                    memberStructInfo: *Type_Info_Struct = xx it.type;
+                    if memberStructInfo.name != "Asset_Ref"
+                        continue;
+                    //append(*builder, tprint("log_core(\"Resolving asset reference for member %\");", it.name));
+                    append(*builder, tprint("resolve_asset_ref(*asset.%);\n", it.name));
+                case .ARRAY;
+                    memberArrayInfo: *Type_Info_Array = xx it.type;
+                    if memberArrayInfo.element_type.type != .STRUCT
+                        continue;
+                    elementStructInfo: *Type_Info_Struct = xx memberArrayInfo.element_type;
+                    if elementStructInfo.name != "Asset_Ref"
+                        continue;
+                    //append(*builder, tprint("log_core(\"Resolving asset reference for member %\");", it.name));
+                    append(*builder, tprint("for *asset.% resolve_asset_ref(it);\n", it.name));
+            }
         }
 
         return builder_to_string(*builder);
@@ -255,6 +255,7 @@ process_texture :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: boo
         return true, false;
     }
     add_asset_with_path(loadInfo.relPath, *textureAsset);
+    log_core("Loaded texture: %, id: %", loadInfo.relPath, textureAsset.id);
 
     return true, true;
 } @AssetLoader
@@ -320,29 +321,6 @@ process_model :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
     return true, true;
 } @AssetLoader
 
-process_material :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
-{
-    if path_extension(loadInfo.inPath) != "tmat"
-        return false, false;
-
-    fileData := read_entire_file(loadInfo.inPath);
-    if !fileData
-    {
-        log_core_error("Failed to read material file: %", loadInfo.inPath);
-        return true, false;
-    }
-    defer free(fileData);
-
-    material: MaterialAsset;
-    success := material_deserialise(*material, fileData.data, fileData.count);
-    if !success
-        return true, false;
-
-    add_asset_with_path(loadInfo.relPath, *material);
-
-    return true, true;
-} @AssetLoader
-
 unload_asset :: (asset: *Asset) 
 {
     // Empty.
@@ -367,10 +345,6 @@ unload_image_asset :: (asset: *ImageAsset)
 unload_shader_asset :: (asset: *ShaderAsset)
 {
     shader_free(*asset.shader);
-}
-
-unload_material_asset :: (asset: *MaterialAsset)
-{
 }
 
 ASSET_HASH_SEED :: 0x4D454F57; // hex for "MEOW"!

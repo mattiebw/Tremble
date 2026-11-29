@@ -75,15 +75,15 @@ Render_Function  :: #type (e: *Entity, renderer: *Renderer);
 Destroy_Function :: #type (e: *Entity);
 
 // The base entity type.
-Entity :: struct @Entity @"?The base entity type."
+Entity :: struct @Entity @FGDIgnore
 {
-    id:        Entity_ID;        @NoFGD
-    kind:      Entity_Kind;      @NoFGD
-    world:     *World;           @NoFGD
+    id:        Entity_ID;        @FGDIgnore
+    kind:      Entity_Kind;      @FGDIgnore
+    world:     *World;           @FGDIgnore
 
-    update:    Update_Function;  @NoFGD
-    render:    Render_Function;  @NoFGD
-    destroy:   Destroy_Function; @NoFGD
+    update:    Update_Function;  @FGDIgnore
+    render:    Render_Function;  @FGDIgnore
+    destroy:   Destroy_Function; @FGDIgnore
 }
 
 // A primitive entity is an entity that has a physical presence in the world, so they have a transform and a visual tint.
@@ -118,7 +118,7 @@ PrimitiveEntity :: struct @Entity
 {
     using #as entity: Entity;
 
-    transform: Transform;
+    transform: Transform; @FGDIgnore // Ignored in FGD, as the transform is handled by the map processor.
     tint: Vector4 = .{1, 1, 1, 1};
 }
 

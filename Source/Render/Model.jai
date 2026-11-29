@@ -1,8 +1,9 @@
 Vertex :: struct
 {
-    position: Vector3;
-    normal:   Vector3;
-    uv:       Vector2;
+    position:  Vector3;
+    normal:    Vector3;
+    uv:        Vector2;
+    textureId: u32;
 }
 
 Model_File_Header :: struct
@@ -14,9 +15,10 @@ Model_File_Header :: struct
 
 Object_Header :: struct
 {
-    vertexCount:   u32;
-    indexCount:    u32;
-    materialIndex: u32;
+    vertexCount:      u32;
+    indexCount:       u32;
+    materialIndex:    u32;
+    highestTextureId: u32;
 }
 
 Model :: struct
@@ -26,22 +28,23 @@ Model :: struct
 
 Object :: struct
 {
-    vertices:      [..]Vertex;
-    indices:       [..]u32;
-    materialIndex: u32;
+    vertices:         [..]Vertex;
+    indices:          [..]u32;
+    materialIndex:    u32;
+    highestTextureId: u32;
 }
 
 MODEL_FILE_MAGIC:        u32 = 0x544D444C; // "TMDL", Tremble Model
 MODEL_FILE_VERSION:      u32 = 1;          // Update this when the model file format changes in a way that is not backwards compatible.
 MODEL_MAX_OBJECT_COUNT:  u32 = 1000;       // MAX_MODEL_COUNT         * size_of(Object) = 88000  bytes / 88kb
-OBJECT_MAX_VERTEX_COUNT: u32 = 1000000;    // OBJECT_MAX_VERTEX_COUNT * size_of(Vertex) = 32000000 bytes / 32mb
+OBJECT_MAX_VERTEX_COUNT: u32 = 1000000;    // OBJECT_MAX_VERTEX_COUNT * size_of(Vertex) = 36000000 bytes / 32mb
 OBJECT_MAX_INDEX_COUNT:  u32 = 1000000;    // OBJECT_MAX_INDEX_COUNT  * size_of(u32)    = 4000000  bytes / 4mb
 
 #run
 {
-    assert(MODEL_MAX_OBJECT_COUNT  * size_of(Object) == 88000,    "comment is wrong");
-    assert(OBJECT_MAX_VERTEX_COUNT * size_of(Vertex) == 32000000, "comment is wrong");
-    assert(OBJECT_MAX_INDEX_COUNT  * size_of(u32)    == 4000000,  "comment is wrong");
+    assert(MODEL_MAX_OBJECT_COUNT  * size_of(Object) == 88000,    "comment is wrong, was: %", MODEL_MAX_OBJECT_COUNT  * size_of(Object));
+    assert(OBJECT_MAX_VERTEX_COUNT * size_of(Vertex) == 36000000, "comment is wrong, was: %", OBJECT_MAX_VERTEX_COUNT * size_of(Vertex));
+    assert(OBJECT_MAX_INDEX_COUNT  * size_of(u32)    == 4000000,  "comment is wrong, was: %", OBJECT_MAX_INDEX_COUNT  * size_of(u32));
 }
 
 load_model_from_file :: (using model: *Model, path: string) -> success: bool, error: string
@@ -134,7 +137,7 @@ serialize_model :: (using model: *Model, writeFunc: #type (userData: *void, data
 
     for model.objects
     {
-        objectHeader := Object_Header.{vertexCount = xx it.vertices.count, indexCount = xx it.indices.count, materialIndex = xx it.materialIndex};
+        objectHeader := Object_Header.{vertexCount = xx it.vertices.count, indexCount = xx it.indices.count, materialIndex = xx it.materialIndex, highestTextureId = it.highestTextureId};
         success &= writeFunc(userData, xx *objectHeader, size_of(Object_Header));
         success &= writeFunc(userData, xx it.vertices.data, it.vertices.count * size_of(Vertex));
         success &= writeFunc(userData, xx it.indices.data, it.indices.count * size_of(u32));

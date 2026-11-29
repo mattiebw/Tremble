@@ -29,10 +29,33 @@ shader_processor_cook :: (cookerState: *void, info: *Asset_Cook_Info) -> success
     state := cast(*Shader_Processor_State) cookerState;
     outWithExtension := path_ensure_extension(info.outPath, SHADER_FORMAT);
 
+    useSpirV := false;
+    if info.hasMeta
+    {
+        if info.meta.type != .OBJECT
+        {
+            array_add(*info.errors, "Meta file is not an object");
+            return false;
+        }
+
+        found, typeValue := table_find(info.meta.object, "spirv");
+        if found
+        {
+            if typeValue.type != .BOOLEAN
+            {
+                array_add(*info.errors, "Meta file for shader has an 'spirv' field that is not a boolean");
+                return false;
+            }
+
+            useSpirV = typeValue.boolean;
+        }
+    }
+
     shaderFile: Shader_File;
+    shaderFile.isSpirV = useSpirV;
 
     targetDesc: TargetDesc;
-    targetDesc.format  = .SLANG_SPIRV;
+    targetDesc.format  = ifx useSpirV then .SLANG_SPIRV else .GLSL;
     targetDesc.profile = IGlobalSession_findProfile(state.slangSession, temp_c_string("glsl_460"));
     
     sessionDesc: SessionDesc;
@@ -48,7 +71,8 @@ shader_processor_cook :: (cookerState: *void, info: *Asset_Cook_Info) -> success
     // https://docs.shader-slang.org/en/latest/external/slang/docs/user-guide/08-compiling.html#compiler-options
     options: [..]CompilerOptionEntry;
     defer array_free(options);
-    array_add(*options, .{ .EmitSpirvDirectly,  .{ .Int, 1, 0, null, null } });
+    if useSpirV
+        array_add(*options, .{ .EmitSpirvDirectly,  .{ .Int, 1, 0, null, null } });
     array_add(*options, .{ .MatrixLayoutColumn, .{ .Int, 1, 0, null, null } });
     array_add(*options, .{ .MatrixLayoutRow,    .{ .Int, 0, 0, null, null } });
     sessionDesc.compilerOptionEntries    = options.data;
@@ -123,24 +147,31 @@ shader_processor_cook :: (cookerState: *void, info: *Asset_Cook_Info) -> success
         }
     }
 
-    spirvBlob: *IBlob;
-    spirvDiag: *IBlob;
-    result = IComponentType_getTargetCode(linkedProgram, 0, *spirvBlob, *spirvDiag);
-    if SLANG_FAILED(result)
+    for *shaderFile.stages
     {
-        if result >= 0
-            array_add(*info.warnings, tprint("Slang emitted diagnostics: %", to_string(ISlangBlob_getBufferPointer(spirvDiag))));
-        else
+        stageBlob: *IBlob;
+        stageDiag: *IBlob;
+
+        result = IComponentType_getEntryPointCode(linkedProgram, it_index, 0, *stageBlob, *stageDiag);
+
+        if SLANG_FAILED(result)
         {
-            array_add(*info.errors, tprint("Failed to get SPIR-V code from shader: %", to_string(ISlangBlob_getBufferPointer(spirvDiag))));
-            return false;
+            if result >= 0
+                array_add(*info.warnings, tprint("Slang emitted diagnostics: %", to_string(ISlangBlob_getBufferPointer(stageDiag))));
+            else
+            {
+                array_add(*info.errors, tprint("Failed to get output code from shader stage %: %", it.stage, to_string(ISlangBlob_getBufferPointer(stageDiag))));
+                return false;
+            }
         }
+
+        it.data.data  = cast(*u8) ISlangBlob_getBufferPointer(stageBlob);
+        it.data.count = cast(s64) ISlangBlob_getBufferSize(stageBlob);
     }
 
-    shaderFile.data.data = cast(*u8) ISlangBlob_getBufferPointer(spirvBlob);
-    shaderFile.data.count = cast(s64) ISlangBlob_getBufferSize(spirvBlob);
-
     write_shader_file(outWithExtension, shaderFile);
+
+    // mware(@todo): We should clean up everything... but it's a compile phase, so it doesn't matter too much.
 
     return true;
 }
@@ -148,3 +179,5 @@ shader_processor_cook :: (cookerState: *void, info: *Asset_Cook_Info) -> success
 SHADER_FORMAT :: "tsh";
 
 #scope_file
+
+#import "slang-jai";
