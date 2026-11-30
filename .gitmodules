@@ -13,3 +13,6 @@
 [submodule "Modules/jaison"]
 	path = Modules/jaison
 	url = https://github.com/rluba/jaison
+[submodule "Modules/jai-box3d"]
+	path = Modules/jai-box3d
+	url = https://github.com/mattiebw/jai-box3d

@@ -185,11 +185,13 @@ copy_dependencies :: (options: *Build_Options, clean: bool)
     #if OS == {
         case .WINDOWS; AddCopy("Modules/jai-sdl3/windows/bin/x64/SDL3.dll", "SDL3.dll");
                        AddCopy("Modules/JaiSteamworks/bin/windows/steam_api64.dll", "steam_api64.dll");
+                       AddCopy("Modules/jai-box3d/bin/windows/box3d.dll", "box3d.dll");
                        AddCopy("Modules/assimp-jai/windows/assimp-vc143-mt.dll", "assimp-vc143-mt.dll", true);
                        AddCopy("Modules/slang-jai/lib/win/slang-compiler.dll", "slang-compiler.dll", true);
 
         case .LINUX;   AddCopy("Modules/jai-sdl3/linux/bin/x64/libSDL3.so", "libSDL3.so.0");
                        AddCopy("Modules/JaiSteamworks/bin/linux/libsteam_api.so", "libsteam_api.so");
+                       // mware(@todo): box3d!
                        AddCopy("Modules/assimp-jai/linux/libassimp.5.4.3.so", "libassimp.5.4.3.so", true);
                        AddCopy("Modules/slang-jai/lib/linux/libslang.so", "libslang.so", true);
                        AddCopy("Modules/slang-jai/lib/linux/libslang-rt.so", "libslang-rt.so", true);
@@ -197,6 +199,7 @@ copy_dependencies :: (options: *Build_Options, clean: bool)
 
         case .MACOS;   AddCopy("Modules/jai-sdl3/macos/bin/arm64/libSDL3.0_dynamic.dylib", "libSDL3.0.dylib");
                        AddCopy("Modules/JaiSteamworks/bin/osx/libsteam_api.dylib", "libsteam_api.dylib");
+                       // mware(@todo): box3d!
                        AddCopy("Modules/assimp-jai/macos/assimp.dylib", "assimp.dylib", true);
     }
 

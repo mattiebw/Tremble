@@ -92,6 +92,8 @@ init_game :: (using game: *Game) -> bool
     // Re-sync our fullscreen flag, in case of failure to set fullscreen or if the user specified fullscreen as a command line argument.
     fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
 
+    world_init(*world);
+
     openingMap := get_asset_from_path(MapAsset, "Maps/TexturedTest");
     if !openingMap
     {
