@@ -92,16 +92,15 @@ init_game :: (using game: *Game) -> bool
     // Re-sync our fullscreen flag, in case of failure to set fullscreen or if the user specified fullscreen as a command line argument.
     fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
 
+    openingMap := get_asset_from_path(MapAsset, "Maps/TexturedTest");
+    if !openingMap
+    {
+        log_core_error_box("Failed to load opening map 'Maps/TexturedTest'.");
+        return false;
+    }
+    open_map(*world, openingMap);
+
     running = true;
-
-    player := cast(*Player) new_entity_in_container_by_kind(*world.entities, .Player);
-    // monkey := cast(*PropEntity) new_entity_in_container(*world.entities, PropEntity);
-    // monkey.model = get_asset_from_path(ModelAsset, "Models/Suzanne");
-    // monkey.material = get_asset_from_path(MaterialAsset, "Materials/Suzanne");
-    // log_core("Created player entity with ID % and health %", player.id, player.health);
-
-    map := cast(*MapEntity) new_entity_in_container(*world.entities, MapEntity);
-    map.map = get_asset_from_path(MapAsset, "Maps/TexturedTest");
 
     return true;
 }
@@ -193,14 +192,14 @@ update_game :: (using game: *Game)
         fpsTimer = 0.0;
     }
 
-    update_world(*world, deltaTime);
+    world_update(*world, deltaTime);
 }
 
 render_game :: (using game: *Game)
 {
     begin_frame(*renderer);
 
-    render_world(*world, *renderer);
+    world_render(*world, *renderer);
 
     end_frame(*renderer);
 }
@@ -209,7 +208,7 @@ shutdown_game :: (using game: *Game)
 {
     log_core("Shutting down TREMBLE.");
 
-    destroy_world(*world);
+    world_destroy(*world);
 
     unload_assets();
 

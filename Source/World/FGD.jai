@@ -5,10 +5,11 @@ FGD :: struct
 
 FGD_Entity :: struct
 {
-    name:      string;
-    help:      string;
-    baseClass: string;
-    props:     [..]FGD_Property;
+    name:        string;
+    help:        string;
+    baseClass:   string;
+    props:       [..]FGD_Property;
+    initialised: *void; // The initialised struct, used to get default values for properties.
 }
 
 FGD_Property :: struct
@@ -47,6 +48,77 @@ get_help :: (notes: []string) -> string
     return "";
 }
 
+fgd_get_type_string :: (member: *Type_Info_Struct_Member) -> string
+{
+    typeInfo := member.type;
+
+    if typeInfo.type ==
+    {
+        case .BOOL;    #through; // For now, bools are integers. (0 = false, not 0 = true)
+        case .INTEGER; return "integer";
+        case .FLOAT;   return "float";
+
+        case .VARIANT;
+        {
+            variantInfo := cast(*Type_Info_Variant) typeInfo;
+            if variantInfo.name ==
+            {
+                case "Entity_ID";
+                    return "string"; // Entity_IDs are stored as targetname strings in the FGD, and converted to IDs at load time.
+                                     // mware(@todo): This isn't true yet!
+            }
+        }
+
+        case .STRING;  return "string";
+    }
+
+    return "string";
+}
+
+fgd_get_default_string :: (member: *Type_Info_Struct_Member, initialised: *void) -> string
+{
+    typeInfo := member.type;
+
+    if typeInfo.type ==
+    {
+        case .BOOL;
+            value := cast(*bool) (cast(*u8) initialised + member.offset_in_bytes);
+            return ifx value then "1" else "0";
+        
+        case .INTEGER;
+            intInfo := cast(*Type_Info_Integer) typeInfo;
+
+            Do :: (signed: Type, unsigned: Type) #expand
+            {
+                if `intInfo.signed
+                    `return tprint("%", (cast(*unsigned) (cast(*u8) `initialised + `member.offset_in_bytes)).*);
+                else
+                    `return tprint("%", (cast(*signed) (cast(*u8) `initialised + `member.offset_in_bytes)).*);
+            }
+
+            if intInfo.runtime_size ==
+            {
+                case 1; Do(u8, s8);
+                case 2; Do(u16, s16);
+                case 4; Do(u32, s32);
+                case 8; Do(u64, s64);
+            }
+
+        case .FLOAT;
+            floatInfo := cast(*Type_Info_Float) typeInfo;
+            if floatInfo.runtime_size ==
+            {
+                case 4; return tprint("%", (cast(*float32) (cast(*u8) initialised + member.offset_in_bytes)).*);
+                case 8; return tprint("%", (cast(*float64) (cast(*u8) initialised + member.offset_in_bytes)).*);
+            }
+
+        case .STRING;
+            return tprint("%", (cast(*string) (cast(*u8) initialised + member.offset_in_bytes)).*);
+    }
+
+    return "\"\"";
+}
+
 fgd_add_entity :: (fgd: *FGD, entityType: Type) -> bool
 {
     typeInfo := cast(*Type_Info) entityType;
@@ -76,18 +148,36 @@ fgd_add_entity :: (fgd: *FGD, entityType: Type) -> bool
     ent.help = get_help(structInfo.notes);
     ent.baseClass = "PointClass"; // @todo: Do we have brush types?
 
-    for structInfo.members
-    {
-        if array_find(it.notes, "FGDIgnore")
-            continue;
+    ent.initialised = alloc(structInfo.runtime_size);
+    if structInfo.initializer
+        structInfo.initializer(ent.initialised);
+    else
+        memset(ent.initialised, 0, structInfo.runtime_size);
 
-        prop := array_add(*ent.props);
-        prop.name = it.name;
-        prop.displayName = humanise_camel_case(it.name,, temp);
-        // prop.type = type_info(it.type).name;
-        // prop.default = ""; // @todo: Allow a default value to be specified in the notes.
-        prop.help = get_help(it.notes);
+    add_struct_members :: (ent: *FGD_Entity, structInfo: *Type_Info_Struct)
+    {
+        for *structInfo.members
+        {
+            if it.flags & .AS
+            {
+                subStructInfo := cast(*Type_Info_Struct) it.type;
+                add_struct_members(ent, subStructInfo);
+                continue;
+            }
+
+            if array_find(it.notes, "FGDIgnore")
+                continue;
+
+            prop := array_add(*ent.props);
+            prop.name = it.name;
+            prop.displayName = humanise_camel_case(it.name,, temp);
+            prop.type = fgd_get_type_string(it);
+            prop.default = fgd_get_default_string(it, ent.initialised);
+            prop.help = get_help(it.notes);
+        }
     }
+
+    add_struct_members(ent, structInfo);
 
     return true;
 }

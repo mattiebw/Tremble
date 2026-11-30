@@ -329,7 +329,7 @@ cook_assets :: (rawDir: string, outDir: string, cleanCook: bool)
 
 #run
 {
-    if SHOULD_COOK cook_assets(CONTENT_DIR, COOKED_CONTENT_DIR, CLEAN_COOK);
+    if SHOULD_COOK && !JAILS cook_assets(CONTENT_DIR, COOKED_CONTENT_DIR, CLEAN_COOK);
 }
 
 COOK_TIMES_MAGIC   :: 0x54414354; // "TACT", Tremble Asset Cook Times

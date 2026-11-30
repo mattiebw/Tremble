@@ -31,16 +31,18 @@ read_length_prefixed_string_from_file :: inline (file: *File) -> str: string, su
 
 write_length_prefixed_string_to_builder :: inline (builder: *String_Builder, str: string)
 {
-    append_raw(*builder, *str.count);
-    append(*builder, str.data, str.count);
+    append(builder, xx *str.count, size_of(s64));
+    append(builder, str.data, str.count);
 }
 
 read_length_prefixed_string_from_data_copy :: inline (data: *string) -> str: string
 {
-    size := ReadFromStr(*data, s64);
+    size := ReadFromStr(data, s64);
+    
+    str := alloc_string(size.*);
+    memcpy(str.data, data.data, size.*);
 
-    str := alloc_string(size);
-    memcpy(str.data, data.data, size);
+    Advance(data, size.*);
 
     return str;
 }

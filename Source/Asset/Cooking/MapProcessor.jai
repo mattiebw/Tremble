@@ -5,7 +5,7 @@ Map_File :: struct
 
 Map_File_Entity :: struct
 {
-    properties: Table(string, string);
+    properties: [..]Map_Entity_Property;
     brushes:    [..]Map_File_Brush;
     materials:  [..]string;
 }
@@ -69,7 +69,7 @@ map_file_free :: (file: *Map_File)
             array_free(it.polys);
         }
         array_free(it.brushes);
-        table_reset(*it.properties);
+        array_free(it.properties);
     }
     array_free(file.entities);
 }
@@ -78,9 +78,11 @@ map_file_find_entity_by_classname :: (file: *Map_File, classname: string) -> ent
 {
     for *file.entities
     {
-        found, val := table_find(*it.properties, "classname");
-        if found && val == classname
-            return it;
+        for *prop: it.properties
+        {
+            if prop.key == "classname" && prop.value == classname
+                return it;
+        }
     }
 
     return null;
@@ -131,6 +133,18 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
 
     for worldspawn.materials
         array_add(*asset.worldMaterials, .{id = HashAssetPathOr(tprint("Materials/World/%", it), "Materials/Default")});
+
+    for *file.entities
+    {
+        entity := array_add(*asset.entities);
+        found, classname := map_entity_get_property(it.properties, "classname");
+        if !found
+            entity.kind = 0; //Entity_Kind.Invalid;
+        else
+            entity.kind = xx EntityNameHash(classname);
+
+        entity.properties = it.properties;
+    }
 
     path := path_strip_filename(info.outPath);
     make_directory_if_it_does_not_exist(path, true);
@@ -363,7 +377,7 @@ parse_map_file :: (origData: string, file: *Map_File, errors: *[..]string) -> su
                 Advance(*data); // Advance opening quote for value
                 value := get_string_until(*data, #char "\"", #char "\\", true);
                 Advance(*data); // Advance closing quote for value
-                table_add(*currentEntity.properties, key, value);
+                array_add(*currentEntity.properties, Map_Entity_Property.{key = key, value = value});
                 // log("Parsed property: % = %", key, value);
                 continue;
             }
@@ -500,13 +514,6 @@ brush_to_verts :: (brush: *Map_File_Brush) -> success: bool
     }
 
     return true;
-}
-
-MAP_TO_TREMBLE_SCALE :: 0.1;
-
-MapCoordToTrembleCoord :: (coord: Vector3) -> Vector3 #expand
-{
-    return .{coord.x * MAP_TO_TREMBLE_SCALE, coord.z * MAP_TO_TREMBLE_SCALE, -coord.y * MAP_TO_TREMBLE_SCALE};
 }
 
 brushes_to_model :: (brushes: [..]Map_File_Brush, materials: *[..]string, model: *Model) -> success: bool

@@ -3,17 +3,22 @@ World :: struct
     entities: Entity_Container;
 }
 
-update_world :: (world: *World, dt: float64)
+world_update :: (world: *World, dt: float64)
 {
     update_entities(*world.entities, dt);
 }
 
-render_world :: (world: *World, renderer: *Renderer)
+world_render :: (world: *World, renderer: *Renderer)
 {
     render_entities(*world.entities, renderer);
 }
 
-destroy_world :: (world: *World)
+world_destroy :: (world: *World)
+{
+    destroy_entity_container(*world.entities);
+}
+
+world_destroy_all_entities :: (world: *World)
 {
     destroy_entity_container(*world.entities);
 }

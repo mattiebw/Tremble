@@ -12,6 +12,13 @@ Map_File_Header :: struct
 {
     magic: u32;
     materialCount: u32;
+    entityCount: u32;
+}
+
+Map_Entity_Header :: struct
+{
+    kind: u32;
+    propertyCount: u32;
 }
 
 Map_Brush :: struct
@@ -19,12 +26,19 @@ Map_Brush :: struct
 
 }
 
-Map_Entity :: struct
+Map_Entity_Property :: struct
 {
-
+    key: string;
+    value: string;
 }
 
-MapEntity :: struct @Entity
+Map_Entity :: struct
+{
+    kind: Entity_Kind;
+    properties: [..]Map_Entity_Property;
+}
+
+MapEntity :: struct @Entity @FGDIgnore
 {
     using #as  primEntity: PrimitiveEntity;
 
@@ -40,11 +54,34 @@ MapEntity :: struct @Entity
         }
     };
 }
- 
+
+MAP_TO_TREMBLE_SCALE :: 0.1;
+
+MapCoordToTrembleCoord :: (coord: Vector3) -> Vector3 #expand
+{
+    return .{coord.x * MAP_TO_TREMBLE_SCALE, coord.z * MAP_TO_TREMBLE_SCALE, -coord.y * MAP_TO_TREMBLE_SCALE};
+}
+
+MapAngleToTrembleAngle :: (angle: float) -> Vector3 #expand
+{
+    return .{0, angle - 90, 0};
+}
+
+map_entity_get_property :: (props: [..]Map_Entity_Property, key: string) -> found: bool, value: string
+{
+    for *props
+    {
+        if it.key == key
+        return true, it.value;
+    }
+
+    return false, "";
+}
+
 load_map_asset :: (using map: *MapAsset, path: string) -> success: bool, error: string
 {
     data := read_entire_file(path);
-    if !data
+    if !data.data
     {
         log_core_error("Failed to read map file '%'", path);
         return false, "Failed to read map file";
@@ -61,9 +98,27 @@ load_map_asset :: (using map: *MapAsset, path: string) -> success: bool, error: 
     
     // mware(@todo): Safety check size
     array_resize(*map.worldMaterials, header.materialCount);
-    memcpy(map.worldMaterials.data, data.data, header.materialCount * size_of(Asset_Ref(MaterialAsset)));
-    Advance(*data, header.materialCount * size_of(Asset_Ref(MaterialAsset)));
-    
+    matDataSize := header.materialCount * size_of(Asset_Ref(MaterialAsset));
+    memcpy(map.worldMaterials.data, data.data, matDataSize);
+    Advance(*data, matDataSize);
+
+    array_resize(*map.entities, header.entityCount);
+    for *map.entities
+    {
+        if data.count < size_of(Map_Entity_Header)
+            return false, tprint("Map file is too small for entity header, needs % bytes, got % bytes.", size_of(Map_Entity_Header), data.count);
+
+        entityHeader := ReadFromStr(*data, Map_Entity_Header);
+        it.kind = cast(Entity_Kind) entityHeader.kind;
+
+        array_resize(*it.properties, entityHeader.propertyCount);
+        for *it.properties
+        {
+            it.key   = read_length_prefixed_string_from_data_copy(*data);
+            it.value = read_length_prefixed_string_from_data_copy(*data);
+        }
+    }
+
     success, error, data= := load_model(*map.worldBrushes, data);
     if !success
         return false, error;
@@ -75,12 +130,23 @@ write_map_asset :: (using map: *MapAsset, path: string) -> success: bool, error:
 {
     builder: String_Builder;
 
-    header := Map_File_Header.{magic = MAP_MAGIC, materialCount = xx map.worldMaterials.count};
-    log("header: %", header);
+    header := Map_File_Header.{magic = MAP_MAGIC, materialCount = xx map.worldMaterials.count, entityCount = xx map.entities.count};
     append(*builder, xx *header, size_of(Map_File_Header));
 
-    for *map.worldMaterials
-        append(*builder, xx *it.id, size_of(Asset_Ref(MaterialAsset)));
+    matDataSize := size_of(Asset_Ref(MaterialAsset)) * map.worldMaterials.count;
+    append(*builder, xx map.worldMaterials.data, matDataSize);
+
+    for *map.entities
+    {
+        entityHeader := Map_Entity_Header.{kind = xx it.kind, propertyCount = xx it.properties.count};
+        append(*builder, xx *entityHeader, size_of(Map_Entity_Header));
+
+        for it.properties
+        {
+            write_length_prefixed_string_to_builder(*builder, it.key);
+            write_length_prefixed_string_to_builder(*builder, it.value);
+        }
+    }
 
     serialize_model(*map.worldBrushes, (userData: *void, data: *void, size: s64) -> bool {
         builder := cast(*String_Builder) userData;
@@ -123,9 +189,163 @@ process_map :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
     return true, true;
 } @AssetLoader
 
+find_property_in_struct :: (structInfo: *Type_Info_Struct, key: string) -> found: bool, memberInfo: *Type_Info_Struct_Member
+{
+    for *structInfo.members
+    {
+        if it.name == key
+            return true, it;
+
+        if it.flags & .AS
+        {
+            subStructInfo := cast(*Type_Info_Struct) it.type;
+            found, memberInfo := find_property_in_struct(subStructInfo, key);
+            if found
+                return true, memberInfo;
+        }
+    }
+
+    return false, null;
+}
+
+set_property_by_string :: (ent: *Entity, key: string, value: string) -> success: bool
+{
+    entType := get_entity_kind_type(ent.kind);
+    structInfo := cast(*Type_Info_Struct) entType;
+
+    if !structInfo
+    {
+        log_core_error("Could not get struct info for entity of kind '%'", ent.kind);
+        return false;
+    }
+
+    if structInfo.type != .STRUCT
+    {
+        log_core_error("Entity of kind '%' is not a struct type! (it was a %)", ent.kind, structInfo.type);
+        return false;
+    }
+
+    found, memberInfo := find_property_in_struct(structInfo, key);
+    if !found
+    {
+        log_core_error("Entity of kind '%' does not have a property named '%'", ent.kind, key);
+        return false;
+    }
+
+    if memberInfo.type.type ==
+    {
+        case .STRING;
+            (cast(*string) (cast(*u8) ent + memberInfo.offset_in_bytes)).* = value;
+            return true;
+        case;
+            log_core_error("Entity of kind '%' has a property named '%' of type %, but we don't know how to set it", ent.kind, key, memberInfo.type.type);
+    }
+
+    return false;
+}
+
+parse_map_vec3 :: (str: string) -> vec3: Vector3, success: bool
+{
+    parts := split(str, #char " ",, temp);
+
+    if parts.count != 3
+        return Vector3.{0, 0, 0}, false;
+
+    success := true;
+    vec3: Vector3;
+    vec3.x = string_to_float(parts[0]);
+    vec3.y = string_to_float(parts[1]);
+    vec3.z = string_to_float(parts[2]);
+
+    return vec3, success;
+}
+
+// mware(@todo): Bad things here;
+// - I don't like that we have hardcoded special case properties.
+// - I don't like how we set the transform position, and the pyramid of ifs and special cases.
+// I think we need some way to define extra mappings from map entity property keys to entity struct members, and include a way to
+// allow nested struct members to be set. So for example, we could set "origin" to "transform.position", and "angle" to "transform.rotation.y".
+open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
+{
+    world_destroy_all_entities(world);
+
+    mapEnt := cast(*MapEntity) new_entity_in_container(*world.entities, MapEntity);
+    mapEnt.map = map;
+
+    for map.asset.entities
+    {
+        if it.kind == #run EntityNameHash("worldspawn")
+            continue;
+
+        ent := new_entity_in_container_by_kind(*world.entities, it.kind);
+        if !ent
+        {
+            log_core_error("Failed to create entity of kind '%' for map", it.kind);
+            continue;
+        }
+
+        for *it.properties
+        {
+            if it.key == "classname" || it.key == "targetname"
+                continue;
+            
+            if it.key == "origin" || it.key == "angle"
+            {
+                // Special case for origin. We look for transform and set the position if it exists.
+                found, memberInfo := find_property_in_struct(cast(*Type_Info_Struct)get_entity_kind_type(ent.kind), "transform");
+                if found && memberInfo.type.type == .STRUCT
+                {
+                    transformInfo := cast(*Type_Info_Struct) memberInfo.type;
+                    if it.key == "origin"
+                    {
+                        found, positionMemberInfo := find_property_in_struct(transformInfo, "position");
+                        if found && positionMemberInfo.type == xx Vector3
+                        {
+                            vec, success := parse_map_vec3(it.value);
+                            if success
+                            {
+                                vec = MapCoordToTrembleCoord(vec);
+                                vecPtr := (cast(*Vector3) (cast(*u8) ent + memberInfo.offset_in_bytes + positionMemberInfo.offset_in_bytes));
+                                vecPtr.* = vec;
+                            }
+                            else
+                                log_core_error("Failed to parse origin value '%' for entity of kind '%'", it.value, ent.kind);
+                        }
+                        else
+                            log_core_error("Entity of kind '%' has a transform struct, but it does not have a position member", ent.kind);
+                    }
+                    else if it.key == "angle"
+                    {
+                        found, rotationMemberInfo := find_property_in_struct(transformInfo, "rotation");
+                        if found && rotationMemberInfo.type == xx Vector3
+                        {
+                            angle := string_to_float(it.value);
+                            vec := MapAngleToTrembleAngle(angle);
+                            vecPtr := (cast(*Vector3) (cast(*u8) ent + memberInfo.offset_in_bytes + rotationMemberInfo.offset_in_bytes));
+                            vecPtr.* = vec;
+                        }
+                        else
+                            log_core_error("Entity of kind '%' has a transform struct, but it does not have a rotation member", ent.kind);
+                    }
+                }
+                else
+                    log_core_error("Entity of kind '%' does not have a transform struct, so we cannot set its origin", ent.kind);
+                continue;
+            }
+
+            if !set_property_by_string(ent, it.key, it.value)
+                log_core_error("Failed to set property '%' to '%' on entity of kind '%'", it.key, it.value, ent.kind);
+        }
+    }
+
+    return true;
+}
+
 MAP_MAGIC : u32 : 0x544D4150; // "TMAP"
 
 #scope_file
 
 #import "Basic";
 #import "File";
+#import "Hash_Table";
+#import "String";

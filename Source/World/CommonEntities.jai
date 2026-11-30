@@ -1,9 +1,9 @@
 PropEntity :: struct @Entity
 {
-    using #as  primEntity: PrimitiveEntity;
+    using #as  primEntity: PrimitiveEntity; @FGDIgnore
 
-    model:     Asset_Ref(ModelAsset);          @FGDModel
-    materials: [..]Asset_Ref(MaterialAsset);
+    model:     Asset_Ref(ModelAsset);          @FGDModel @"?Path to the model asset for this entity."
+    materials: [..]Asset_Ref(MaterialAsset);   @"?Materials to use for the model, separated by semicolons."
 
     update = (e: *Entity, dt: float64)
     {
@@ -21,11 +21,11 @@ PropEntity :: struct @Entity
 
 Player :: struct @Entity
 {
-    using #as primEntity: PrimitiveEntity;
+    using #as primEntity: PrimitiveEntity; @FGDIgnore
 
-    camera: Camera;
-    health: float64 = 100;
-    speed: float64 = 5.0;
+    camera: Camera; @FGDIgnore
+    health: float64 = 100; @"?Players initial HP."
+    speed: float64 = 5.0;  @"?Players movement speed, in units per second."
 
     transform = .{position = .{0, 0, 10}};
 
