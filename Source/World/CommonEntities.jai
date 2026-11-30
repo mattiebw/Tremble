@@ -34,7 +34,7 @@ Player :: struct @Entity
         using player := cast(*Player) e;
         health -= 10 * dt;
 
-        if key_is_pressed_this_frame(.E)
+        if key_is_pressed_this_frame(.ESCAPE)
             lock_mouse(false);
         else if mouse_button_pressed_this_frame(SDL_BUTTON_LEFT)
             lock_mouse(true);
@@ -62,14 +62,6 @@ Player :: struct @Entity
 
         d := mouse_wheel_delta();
         speed += xx (d.y * 5);
-
-        if key_is_pressed(.R)
-        {
-            transform.position = .{0, 0, 10};
-            transform.rotation = .{0, 0, 0};
-        }
-
-        // log_core("Player position: %", transform.position);
 
         camera.position = transform.position;
         camera.rotation = transform.rotation;

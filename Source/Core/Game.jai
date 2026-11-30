@@ -4,7 +4,7 @@ Game :: struct
 
     window: *SDL_Window;
     windowWidth, windowHeight: s32;
-    fullscreen: bool = true;
+    fullscreen: bool;
 
     running: bool;
     shouldRestart: bool;
@@ -49,7 +49,7 @@ init_game :: (using game: *Game) -> bool
     flags: SDL_WindowFlags = .HIDDEN | .OPENGL | .RESIZABLE;
     if fullscreen || (g_ArgsWereSet.fullscreen && g_Args.fullscreen)
         flags |= .FULLSCREEN;
-    window = SDL_CreateWindow("Tremble", 1600, 800, flags);
+    window = SDL_CreateWindow("Tremble", 1280, 720, flags);
     if window == null
     {
         log_core_error_box("Failed to create window: %", to_string(SDL_GetError()));
@@ -150,8 +150,6 @@ update_game :: (using game: *Game)
             case .KEY_DOWN;
                 if event.key.key == 
                 {
-                    case SDLK_ESCAPE; 
-                        running = false;
                     case SDLK_F11;
                         // For now, fullscreen is just a toggle for borderless windowed fullscreen. 
                         // Eventually, we should support true fullscreen, monitor selection, etc.
