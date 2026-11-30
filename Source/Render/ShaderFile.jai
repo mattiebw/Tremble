@@ -43,8 +43,6 @@ parse_shader_file :: (path: string) -> success: bool, shaderFile: Shader_File
         log_error("Failed to read shader file '%'.", path);
         return false, shaderFile;
     }
-    originalData := data;
-    defer free(originalData);
 
     shaderFile.dataPtr = data.data;
 

@@ -18,6 +18,12 @@ PropEntity :: struct @Entity
         if (prop.model.asset)
             draw_model(renderer, prop.model.asset, *prop.transform, prop.materials);
     };
+
+    destroy = (e: *Entity)
+    {
+        using prop := cast(*PropEntity) e;
+        array_free(prop.materials);
+    };
 }
 
 Player :: struct @Entity @Size:-8,0,-8,8,32,8

@@ -70,6 +70,8 @@ MapEntity :: struct @Entity @FGDIgnore
             physics_body_destroy(it.body);
             b3DestroyHull(it.hull);
         }
+
+        array_free(map.brushPhysics);
     };
 }
 
@@ -214,6 +216,15 @@ unload_map_asset :: (using map: *MapAsset)
     free_model(*map.worldBrushes);
     free_mesh_array(map.worldGlMeshes);
     array_free(map.worldMaterials);
+    for *map.entities
+    {
+        for *it.properties
+        {
+            free(it.key);
+            free(it.value);
+        }
+        array_free(it.properties);
+    }
     array_free(map.entities);
 }
 
