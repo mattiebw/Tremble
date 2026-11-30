@@ -1,7 +1,6 @@
 Texture :: struct
 {
     id: GLuint;
-    handle: GLuint64;
 }
 
 texture_load :: (path: string, texture: *Texture) -> success: bool
@@ -25,9 +24,6 @@ texture_load :: (path: string, texture: *Texture) -> success: bool
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, xx width, xx height, 0, GL_RGBA, GL_UNSIGNED_BYTE, image);
     glGenerateMipmap(GL_TEXTURE_2D);
 
-    texture.handle = glGetTextureHandleARB(texture.id);
-    glMakeTextureHandleResidentARB(texture.handle);
-    
     return true;
 }
 
