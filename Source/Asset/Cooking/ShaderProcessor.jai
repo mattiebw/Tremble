@@ -37,8 +37,21 @@ shader_processor_cook :: (cookerState: *void, info: *Asset_Cook_Info) -> success
             array_add(*info.errors, "Meta file is not an object");
             return false;
         }
+        
+        found, typeValue := table_find(info.meta.object, "ignore");
+        if found
+        {
+            if typeValue.type != .BOOLEAN
+            {
+                array_add(*info.errors, "Meta file for shader has an 'ignore' field that is not a boolean");
+                return false;
+            }
 
-        found, typeValue := table_find(info.meta.object, "spirv");
+            if typeValue.boolean
+                return true;
+        }
+
+        found, typeValue = table_find(info.meta.object, "spirv");
         if found
         {
             if typeValue.type != .BOOLEAN

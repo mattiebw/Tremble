@@ -37,7 +37,7 @@ ASSET_COOKER_SHADER: Asset_Cooker_Info : .{
     free      = shader_processor_free,
     cooker    = shader_processor_cook,
     state     = null,
-    metaMode  = .NONE,
+    metaMode  = .OPTIONAL,
 };
 
 ASSET_COOKER_MODEL: Asset_Cooker_Info : .{
