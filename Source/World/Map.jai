@@ -105,6 +105,7 @@ map_entity_add_static_physics :: (e: *MapEntity)
 }
 
 MAP_TO_TREMBLE_SCALE :: 0.1;
+TREMBLE_TO_MAP_SCALE :: 1 / MAP_TO_TREMBLE_SCALE;
 
 MapCoordToTrembleCoord :: (coord: Vector3) -> Vector3 #expand
 {
@@ -286,6 +287,17 @@ set_property_by_string :: (ent: *Entity, key: string, value: string) -> success:
         case .STRING;
             (cast(*string) (cast(*u8) ent + memberInfo.offset_in_bytes)).* = value;
             return true;
+        case .STRUCT;
+            subStructInfo := cast(*Type_Info_Struct) memberInfo.type;
+            if subStructInfo.name == "Asset_Ref"
+            {
+                assetPath := path_strip_extension(value);
+                id := HashAssetPath(assetPath);
+                assetType := find_param(subStructInfo, "Asset_Type", Type);
+                (cast(*Asset_Ref(Asset)) (cast(*u8) ent + memberInfo.offset_in_bytes)).* = get_asset_of_runtime_type(assetType.*, id);
+                return true;
+            }
+            log_core_error("Entity of kind '%' has a property named '%' of type struct \"%\", but we don't know how to set it", ent.kind, key, subStructInfo.name);
         case;
             log_core_error("Entity of kind '%' has a property named '%' of type %, but we don't know how to set it", ent.kind, key, memberInfo.type.type);
     }

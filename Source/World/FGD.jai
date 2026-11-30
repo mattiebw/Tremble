@@ -10,6 +10,8 @@ FGD_Entity :: struct
     baseClass:        string;
     hasSize:          bool;
     minSize, maxSize: Vector3;
+    hasModelKey:      bool;
+    modelKey:         string;
     props:            [..]FGD_Property;
     initialised:      *void; // The initialised struct, used to get default values for properties.
 }
@@ -226,6 +228,12 @@ fgd_add_entity :: (fgd: *FGD, entityType: Type) -> bool
             if array_find(it.notes, "FGDIgnore")
                 continue;
 
+            if array_find(it.notes, "FGDModel")
+            {
+                ent.hasModelKey = true;
+                ent.modelKey = it.name;
+            }
+
             prop := array_add(*ent.props);
             prop.name = it.name;
             prop.displayName = humanise_camel_case(it.name,, temp);
@@ -250,7 +258,7 @@ fgd_write :: (fgd: *FGD, path: string) -> bool
     {
         // Ugly formatting here; sorry!
         MAIN_TEMPLATE :: #string END
-@(Base)(Size) = (Name) : "(Help)"
+@(Base)(Size)(Model) = (Name) : "(Help)"
 [
 (Props)
 ]
@@ -277,11 +285,16 @@ fgd_write :: (fgd: *FGD, path: string) -> bool
         if it.hasSize // Z-up, so swizzle Y and Z
             size = tprint(" size(% % %, % % %)", it.minSize.x, it.minSize.z, it.minSize.y, it.maxSize.x, it.maxSize.z, it.maxSize.y);
 
+        model := "";
+        if it.hasModelKey
+            model = tprint(" model({ \"path\": %, \"scale\": % })", it.modelKey, TREMBLE_TO_MAP_SCALE);
+
         out := replace(MAIN_TEMPLATE, "(Base)", it.baseClass,, temp);
         out = replace(out, "(Name)", it.name,, temp);
         out = replace(out, "(Help)", it.help,, temp);
         out = replace(out, "(Props)", trim_right(builder_to_string(*props,, temp), "\n\r"),, temp);
         out = replace(out, "(Size)", size,, temp);
+        out = replace(out, "(Model)", model,, temp);
 
         append(*builder, out);
     }

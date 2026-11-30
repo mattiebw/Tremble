@@ -15,7 +15,8 @@ PropEntity :: struct @Entity
     {
         prop := cast(*PropEntity) e;
 
-        draw_model(renderer, prop.model.asset, *prop.transform, prop.materials);
+        if (prop.model.asset)
+            draw_model(renderer, prop.model.asset, *prop.transform, prop.materials);
     };
 }
 
@@ -70,7 +71,7 @@ Player :: struct @Entity @Size:-8,0,-8,8,32,8
         d := mouse_wheel_delta();
         speed += xx (d.y * 5);
 
-        camera.position = transform.position;
+        camera.position = transform.position + .{0, 3, 0};
         camera.rotation = transform.rotation;
         set_camera(*g_Game.renderer, *player.camera);
     };

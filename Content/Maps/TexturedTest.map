@@ -569,4 +569,12 @@
 {
 "classname" "Player"
 "origin" "8 0 16"
+"angle" "180"
+}
+// entity 2
+{
+"classname" "PropEntity"
+"origin" "-192 0 40"
+"model" "Models/Suzanne.glb"
+"angle" "180"
 }

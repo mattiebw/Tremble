@@ -223,6 +223,31 @@ get_asset :: ($T: Type, id: u64) -> Asset_Ref(T)
     };
 }
 
+get_asset_of_runtime_type :: (type: Type, id: u64) -> Asset_Ref(Asset)
+{
+    #insert #run -> string
+    {
+        builder: String_Builder;
+
+        append(*builder, "if type ==\n{\n");
+
+        for Asset_Types
+        {
+            assetTypeSnake := pascal_case_to_snake_case(tprint("%", it));
+            append(*builder, tprint("case %; return cast,force(Asset_Ref(Asset)) get_asset(%, id);\n", it, it));
+        }
+
+        append(*builder, "}\n");
+
+        str := builder_to_string(*builder);
+        #if CODEGEN_DEBUG
+            log_core("Generated code for Asset.jai:\n%");
+        return str;
+    };
+
+    return .{id = 0, asset = null};
+}
+
 add_asset_with_path :: (path: string, asset: *$T) #expand
 {
     // log("Registering asset of type % with path '%'", T, path);

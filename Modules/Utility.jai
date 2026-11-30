@@ -293,6 +293,20 @@ xyz :: (vec: Vector4) -> Vector3 #expand
     return .{vec.x, vec.y, vec.z};
 }
 
+find_param :: (ti: *Type_Info_Struct, name: string, $T: Type) -> *T {
+    for param: ti.specified_parameters {
+        if param.name == name {
+            // check the declared type matches what you're asking for
+            assert(param.type == type_info(T));
+
+            value := (cast(*T) *ti.constant_storage[param.offset_into_constant_storage]);
+            return value;
+        }
+    }
+    assert(false, "Failed to find parameter");
+    return null;
+}
+
 #scope_file
 
 #import "Basic";
