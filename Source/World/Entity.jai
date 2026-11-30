@@ -70,6 +70,7 @@ Entity_Container :: struct
 }
 
 // Functions that each entity has.
+Create_Function      :: #type (e: *Entity);
 Update_Function      :: #type (e: *Entity, dt: float64);
 Phys_Update_Function :: #type (e: *Entity, physics: *Physics_State, dt: float64);
 Render_Function      :: #type (e: *Entity, renderer: *Renderer);
@@ -82,6 +83,7 @@ Entity :: struct @Entity @FGDIgnore
     kind:      Entity_Kind;      @FGDIgnore
     world:     *World;           @FGDIgnore
 
+    create:     Create_Function;      @FGDIgnore
     update:     Update_Function;      @FGDIgnore
     physUpdate: Phys_Update_Function; @FGDIgnore
     render:     Render_Function;      @FGDIgnore
@@ -191,6 +193,8 @@ init_entity :: ($Kind: Type, e: *Kind)
 {
     e.id = generate_entity_id();
     e.kind = entity_kind_of(Kind);
+    if e.create
+        e.create(e);
 }
 
 // The new entity functions will allocate and initialise a new entity of a given Type or Entity_Kind in the given Entity_Container, and return a pointer to it.
