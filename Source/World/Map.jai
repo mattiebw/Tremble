@@ -258,7 +258,67 @@ find_property_in_struct :: (structInfo: *Type_Info_Struct, key: string) -> found
     return false, null;
 }
 
-set_property_by_string :: (ent: *Entity, key: string, value: string) -> success: bool
+set_property_by_string :: (ptr: *void, type: *Type_Info, offset: s64, value: string) -> success: bool
+{
+    if type.type ==
+    {
+        case .STRING;
+            (cast(*string) (cast(*u8) ptr + offset)).* = value;
+            return true;
+        case .STRUCT;
+            subStructInfo := cast(*Type_Info_Struct) type;
+            if subStructInfo.name == "Asset_Ref"
+            {
+                assetPath := path_strip_extension(value);
+                id := HashAssetPath(assetPath);
+                assetType := find_param(subStructInfo, "Asset_Type", Type);
+                (cast(*Asset_Ref(Asset)) (cast(*u8) ptr + offset)).* = get_asset_of_runtime_type(assetType.*, id);
+                return true;
+            }
+            log_core_error("Trying to set property of type struct \"%\", but we don't know how to set it", subStructInfo.name);
+        case .ARRAY;
+            arrayInfo := cast(*Type_Info_Array) type;
+            // old_count := array.count;
+            // if old_count == new_count return;
+            // array.data = cast(*T) realloc(array.data, new_count * size_of(T), array.count * size_of(T));
+            // array.count = new_count;
+            // #if initialize  init_range(array.data, old_count, new_count);
+
+            values := split(value, #char ";",, temp);
+            // Process the values and set the array elements accordingly.
+            if arrayInfo.array_type ==
+            {
+                case .VIEW;
+                    log_core_error("Trying to set property of type array view, but we don't know how to set it");
+                case .RESIZABLE;
+                    array := cast(*Resizable_Array) (cast(*u8) ptr + offset);
+                    if array.count != values.count
+                    {
+                        array.data = realloc(array.data, 
+                            values.count * arrayInfo.element_type.runtime_size, 
+                            array.count * arrayInfo.element_type.runtime_size);
+                        array.count = values.count;
+                    }
+
+                    for 0..values.count-1
+                    {
+                        if !set_property_by_string(array.data + it * arrayInfo.element_type.runtime_size, arrayInfo.element_type, 0, values[it])
+                            return false;
+                    }
+
+                    return true;
+                case .FIXED;
+                    log_core_error("Trying to set property of type array fixed, but we don't know how to set it");
+            }
+
+        case;
+            log_core_error("Trying to set property of type %, but we don't know how to set it", type.type);
+    }
+
+    return false;
+}
+
+set_property_by_name_and_string :: (ent: *Entity, key: string, value: string) -> success: bool
 {
     entType := get_entity_kind_type(ent.kind);
     structInfo := cast(*Type_Info_Struct) entType;
@@ -282,27 +342,7 @@ set_property_by_string :: (ent: *Entity, key: string, value: string) -> success:
         return false;
     }
 
-    if memberInfo.type.type ==
-    {
-        case .STRING;
-            (cast(*string) (cast(*u8) ent + memberInfo.offset_in_bytes)).* = value;
-            return true;
-        case .STRUCT;
-            subStructInfo := cast(*Type_Info_Struct) memberInfo.type;
-            if subStructInfo.name == "Asset_Ref"
-            {
-                assetPath := path_strip_extension(value);
-                id := HashAssetPath(assetPath);
-                assetType := find_param(subStructInfo, "Asset_Type", Type);
-                (cast(*Asset_Ref(Asset)) (cast(*u8) ent + memberInfo.offset_in_bytes)).* = get_asset_of_runtime_type(assetType.*, id);
-                return true;
-            }
-            log_core_error("Entity of kind '%' has a property named '%' of type struct \"%\", but we don't know how to set it", ent.kind, key, subStructInfo.name);
-        case;
-            log_core_error("Entity of kind '%' has a property named '%' of type %, but we don't know how to set it", ent.kind, key, memberInfo.type.type);
-    }
-
-    return false;
+    return set_property_by_string(ent, memberInfo.type, memberInfo.offset_in_bytes, value);
 }
 
 parse_map_vec3 :: (str: string) -> vec3: Vector3, success: bool
@@ -396,7 +436,7 @@ open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
                 continue;
             }
 
-            if !set_property_by_string(ent, it.key, it.value)
+            if !set_property_by_name_and_string(ent, it.key, it.value)
                 log_core_error("Failed to set property '%' to '%' on entity of kind '%'", it.key, it.value, ent.kind);
         }
     }

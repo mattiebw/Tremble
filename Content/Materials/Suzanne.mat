@@ -1,6 +1,4 @@
 {
     "shader": "Shaders/Default",
-    "albedos": [
-        "Textures/Props/Suzanne/Albedo"
-    ]
+    "albedo": "Textures/Props/Suzanne/Albedo"
 }

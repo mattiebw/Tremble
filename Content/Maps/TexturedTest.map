@@ -577,4 +577,5 @@
 "origin" "-192 0 40"
 "model" "Models/Suzanne.glb"
 "angle" "180"
+"materials" "Materials/Suzanne;Materials/SuzanneEyes"
 }

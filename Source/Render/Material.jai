@@ -78,7 +78,17 @@ material_deserialise :: (using material: *MaterialAsset, inData: *u8, size: s64)
 
 bind_material :: (using renderer: *Renderer, material: *MaterialAsset)
 {
-    mat := ifx material then material else renderer.defaultMaterial.asset;
+    mat: *MaterialAsset;
+    if material
+    {
+        mat = material;
+        if !mat.shader.asset || !mat.shader.asset.shader.programId
+        {
+            log_render_error("Material shader is not loaded.");
+            mat = renderer.defaultMaterial.asset;
+        }
+    }
+    else mat = renderer.defaultMaterial.asset;
 
     if (renderer.currentMaterial == mat)
         return;
