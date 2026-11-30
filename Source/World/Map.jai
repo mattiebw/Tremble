@@ -38,11 +38,18 @@ Map_Entity :: struct
     properties: [..]Map_Entity_Property;
 }
 
+Map_Brush_Physics :: struct
+{
+    hull: *b3HullData;
+    body: Physics_Body;
+}
+
 MapEntity :: struct @Entity @FGDIgnore
 {
     using #as  primEntity: PrimitiveEntity;
 
     map: Asset_Ref(MapAsset);
+    brushPhysics: [..]Map_Brush_Physics;
     
     render = (e: *Entity, renderer: *Renderer)
     {
@@ -53,6 +60,48 @@ MapEntity :: struct @Entity @FGDIgnore
             draw_mesh(renderer, it, *map.transform, map.map.asset.worldMaterials[it.materialIndex].asset);
         }
     };
+
+    destroy = (e: *Entity)
+    {
+        map := cast(*MapEntity) e;
+
+        for *map.brushPhysics
+        {
+            physics_body_destroy(it.body);
+            b3DestroyHull(it.hull);
+        }
+    };
+}
+
+map_entity_add_static_physics :: (e: *MapEntity)
+{
+    for e.map.asset.worldBrushes.objects
+    {
+        bodyDef := b3DefaultBodyDef();
+        bodyDef.type = .staticBody;
+        bodyDef.position = .{0, 0, 0}; // The offset is baked into the vertices of the hull, so we don't need to offset the body.
+        body := b3CreateBody(e.world.physics.physWorld, *bodyDef);
+
+        if !physics_body_valid(xx body)
+        {
+            log_core_error("Failed to create physics body for map brush %", it_index);
+            continue;
+        }
+
+        hull := b3CreateHull(xx it.vertices.data, xx it.vertices.count, xx it.vertices.count);
+        if !hull
+        {
+            log_core_error("Failed to create physics hull for map brush %", it_index);
+            physics_body_destroy(xx body);
+            continue;
+        }
+
+        shapeDef := b3DefaultShapeDef();
+        shapeDef.density = 1.0;
+        b3CreateHullShape(body, *shapeDef, hull);
+
+        array_add(*e.brushPhysics, Map_Brush_Physics.{hull = hull, body = xx body});
+    }
 }
 
 MAP_TO_TREMBLE_SCALE :: 0.1;
@@ -270,6 +319,7 @@ open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
     world_destroy_all_entities(world);
 
     mapEnt := cast(*MapEntity) new_entity_in_container(*world.entities, MapEntity);
+    mapEnt.world = world;
     mapEnt.map = map;
 
     for map.asset.entities
@@ -338,6 +388,8 @@ open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
         }
     }
 
+    map_entity_add_static_physics(mapEnt);
+
     return true;
 }
 
@@ -346,6 +398,7 @@ MAP_MAGIC : u32 : 0x544D4150; // "TMAP"
 #scope_file
 
 #import "Basic";
+#import "jai-box3d";
 #import "File";
 #import "Hash_Table";
 #import "String";

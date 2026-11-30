@@ -41,6 +41,12 @@ physics_body_valid :: inline (body: Physics_Body) -> valid: bool
     return b3Body_IsValid(body);
 }
 
+physics_body_destroy :: (body: Physics_Body)
+{
+    if physics_body_valid(body)
+        b3DestroyBody(body);
+}
+
 PHYS_SUBSTEPS: s32 : 4;
 PHYS_TIMESTEP: float64 : 1.0 / 60.0;
 
