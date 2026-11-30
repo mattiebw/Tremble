@@ -5,11 +5,13 @@ FGD :: struct
 
 FGD_Entity :: struct
 {
-    name:        string;
-    help:        string;
-    baseClass:   string;
-    props:       [..]FGD_Property;
-    initialised: *void; // The initialised struct, used to get default values for properties.
+    name:             string;
+    help:             string;
+    baseClass:        string;
+    hasSize:          bool;
+    minSize, maxSize: Vector3;
+    props:            [..]FGD_Property;
+    initialised:      *void; // The initialised struct, used to get default values for properties.
 }
 
 FGD_Property :: struct
@@ -48,6 +50,57 @@ get_help :: (notes: []string) -> string
     return "";
 }
 
+get_property_note :: (notes: []string, propertyName: string) -> found: bool, value: string
+{
+    for notes
+    {
+        if starts_with(it, propertyName)
+        {
+            afterName := slice(it, propertyName.count, it.count - propertyName.count);
+            if starts_with(afterName, ":")
+                return true, slice(afterName, 1, afterName.count - 1);
+        }
+    }
+
+    return false, "";
+}
+
+get_vec3_property_note :: (notes: []string, propertyName: string) -> found: bool, value: Vector3
+{
+    found, prop := get_property_note(notes, propertyName);
+    if !found
+        return false, .{0, 0, 0};
+
+    parts := split(prop, ",",, temp);
+    if parts.count != 3
+        return false, .{0, 0, 0};
+
+    return true, .{string_to_float(parts[0]), string_to_float(parts[1]), string_to_float(parts[2])};
+}
+
+get_size_property_note :: (notes: []string, propertyName: string) -> found: bool, min: Vector3, max: Vector3
+{
+    found, prop := get_property_note(notes, propertyName);
+    if !found
+        return false, .{0, 0, 0}, .{0, 0, 0};
+
+    parts := split(prop, ",",, temp);
+    if parts.count != 3 && parts.count != 6
+        return false, .{0, 0, 0}, .{0, 0, 0};
+
+    if parts.count == 3
+    {
+        size := Vector3.{string_to_float(parts[0]), string_to_float(parts[1]), string_to_float(parts[2])};
+        return true, -size / 2, size / 2;
+    }
+    else
+    {
+        min := Vector3.{string_to_float(parts[0]), string_to_float(parts[1]), string_to_float(parts[2])};
+        max := Vector3.{string_to_float(parts[3]), string_to_float(parts[4]), string_to_float(parts[5])};
+        return true, min, max;
+    }
+}
+
 fgd_get_type_string :: (member: *Type_Info_Struct_Member) -> string
 {
     typeInfo := member.type;
@@ -83,7 +136,7 @@ fgd_get_default_string :: (member: *Type_Info_Struct_Member, initialised: *void)
     {
         case .BOOL;
             value := cast(*bool) (cast(*u8) initialised + member.offset_in_bytes);
-            return ifx value then "1" else "0";
+            return ifx value.* then "1" else "0";
         
         case .INTEGER;
             intInfo := cast(*Type_Info_Integer) typeInfo;
@@ -148,6 +201,11 @@ fgd_add_entity :: (fgd: *FGD, entityType: Type) -> bool
     ent.help = get_help(structInfo.notes);
     ent.baseClass = "PointClass"; // @todo: Do we have brush types?
 
+    foundSize, min, max := get_size_property_note(structInfo.notes, "Size");
+    ent.hasSize = foundSize;
+    ent.minSize = min;
+    ent.maxSize = max;
+
     ent.initialised = alloc(structInfo.runtime_size);
     if structInfo.initializer
         structInfo.initializer(ent.initialised);
@@ -192,7 +250,7 @@ fgd_write :: (fgd: *FGD, path: string) -> bool
     {
         // Ugly formatting here; sorry!
         MAIN_TEMPLATE :: #string END
-@(Base) = (Name) : "(Help)"
+@(Base)(Size) = (Name) : "(Help)"
 [
 (Props)
 ]
@@ -215,10 +273,15 @@ fgd_write :: (fgd: *FGD, path: string) -> bool
             append(*props, prop);
         }
 
+        size := "";
+        if it.hasSize // Z-up, so swizzle Y and Z
+            size = tprint(" size(% % %, % % %)", it.minSize.x, it.minSize.z, it.minSize.y, it.maxSize.x, it.maxSize.z, it.maxSize.y);
+
         out := replace(MAIN_TEMPLATE, "(Base)", it.baseClass,, temp);
         out = replace(out, "(Name)", it.name,, temp);
         out = replace(out, "(Help)", it.help,, temp);
         out = replace(out, "(Props)", trim_right(builder_to_string(*props,, temp), "\n\r"),, temp);
+        out = replace(out, "(Size)", size,, temp);
 
         append(*builder, out);
     }

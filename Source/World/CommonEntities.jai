@@ -19,13 +19,14 @@ PropEntity :: struct @Entity
     };
 }
 
-Player :: struct @Entity
+Player :: struct @Entity @Size:-8,0,-8,8,32,8
 {
     using #as primEntity: PrimitiveEntity; @FGDIgnore
 
     camera: Camera; @FGDIgnore
-    health: float64 = 100; @"?Players initial HP."
-    speed: float64 = 5.0;  @"?Players movement speed, in units per second."
+    health: float64 = 100;    @"?Players initial HP."
+    speed: float64 = 5.0;     @"?Players movement speed, in units per second."
+    spectator: bool = false;  @"?If true, the player will not collide with anything and can fly."
 
     transform = .{position = .{0, 0, 10}};
 
@@ -38,6 +39,12 @@ Player :: struct @Entity
             lock_mouse(false);
         else if mouse_button_pressed_this_frame(SDL_BUTTON_LEFT)
             lock_mouse(true);
+
+        if key_is_pressed_this_frame(.F1)
+            log_core("Player position: %, rotation: %", player.transform.position, player.transform.rotation);
+
+        if key_is_pressed(.F2)
+            open_map(player.world, get_asset_from_path(MapAsset, "Maps/TexturedTest"));
 
         delta := mouse_delta();
         transform.rotation.y += -delta.x * 0.02; // mware(@todo): sens

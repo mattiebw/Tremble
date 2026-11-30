@@ -328,6 +328,7 @@ open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
             continue;
 
         ent := new_entity_in_container_by_kind(*world.entities, it.kind);
+        ent.world = world;
         if !ent
         {
             log_core_error("Failed to create entity of kind '%' for map", it.kind);
