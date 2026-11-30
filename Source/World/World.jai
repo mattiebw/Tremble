@@ -2,6 +2,9 @@ World :: struct
 {
     entities: Entity_Container;
     physics:  Physics_State;
+
+    // Internal state stuff
+    timeSinceLastPhysicsUpdate: float64;
 }
 
 world_init :: (world: *World) -> success: bool
@@ -14,6 +17,15 @@ world_init :: (world: *World) -> success: bool
 
 world_update :: (world: *World, dt: float64)
 {
+    world.timeSinceLastPhysicsUpdate += dt;
+
+    if world.timeSinceLastPhysicsUpdate >= PHYS_TIMESTEP
+    {
+        physics_state_step(*world.physics);
+        world.timeSinceLastPhysicsUpdate -= PHYS_TIMESTEP;
+        physics_update_entities(*world.entities, *world.physics, PHYS_TIMESTEP);
+    }
+
     update_entities(*world.entities, dt);
 }
 

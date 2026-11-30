@@ -70,9 +70,10 @@ Entity_Container :: struct
 }
 
 // Functions that each entity has.
-Update_Function  :: #type (e: *Entity, dt: float64); 
-Render_Function  :: #type (e: *Entity, renderer: *Renderer);
-Destroy_Function :: #type (e: *Entity);
+Update_Function      :: #type (e: *Entity, dt: float64);
+Phys_Update_Function :: #type (e: *Entity, physics: *Physics_State, dt: float64);
+Render_Function      :: #type (e: *Entity, renderer: *Renderer);
+Destroy_Function     :: #type (e: *Entity);
 
 // The base entity type.
 Entity :: struct @Entity @FGDIgnore
@@ -81,9 +82,10 @@ Entity :: struct @Entity @FGDIgnore
     kind:      Entity_Kind;      @FGDIgnore
     world:     *World;           @FGDIgnore
 
-    update:    Update_Function;  @FGDIgnore
-    render:    Render_Function;  @FGDIgnore
-    destroy:   Destroy_Function; @FGDIgnore
+    update:     Update_Function;      @FGDIgnore
+    physUpdate: Phys_Update_Function; @FGDIgnore
+    render:     Render_Function;      @FGDIgnore
+    destroy:    Destroy_Function;     @FGDIgnore
 }
 
 // A primitive entity is an entity that has a physical presence in the world, so they have a transform and a visual tint.
@@ -120,6 +122,8 @@ PrimitiveEntity :: struct @Entity @FGDIgnore
 
     transform: Transform; @FGDIgnore // Ignored in FGD, as the transform is handled by the map processor.
     tint: Vector4 = .{1, 1, 1, 1}; @"?Tint of the entity, in RGBA format. (0-1)"
+
+    physics: Physics_Body; @FGDIgnore
 }
 
 // (Testing adding a lot of entity types to test the codegen and make sure it doesn't break.)
@@ -282,6 +286,20 @@ update_entities :: (container: *Entity_Container, dt: float64)
 
         str := builder_to_string(*builder);
         #if CODEGEN_DEBUG log("Generated update_entities: %", str);
+        return str;
+    };
+}
+
+physics_update_entities :: (container: *Entity_Container, physics: *Physics_State, dt: float64)
+{
+    #insert #run -> string
+    {
+        builder: String_Builder;
+        for 1..Entity_Types.count-1
+            append(*builder, tprint("for *container.%_bucket\n  if it.physUpdate\n    it.physUpdate(it, physics, dt);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
+
+        str := builder_to_string(*builder);
+        #if CODEGEN_DEBUG log("Generated physics_update_entities: %", str);
         return str;
     };
 }
