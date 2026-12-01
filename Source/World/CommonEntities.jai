@@ -30,12 +30,22 @@ Player :: struct @Entity @Size:-8,0,-8,8,32,8
 {
     using #as primEntity: PrimitiveEntity; @FGDIgnore
 
-    camera: Camera; @FGDIgnore
-    health: float64 = 100;    @"?Players initial HP."
-    speed: float64 = 5.0;     @"?Players movement speed, in units per second."
-    spectator: bool = false;  @"?If true, the player will not collide with anything and can fly."
+    camera:    Camera; @FGDIgnore
+
+    local:     bool = true;                   @FGDIgnore
+    materials: [..]Asset_Ref(MaterialAsset);  @"?Materials to use for the player model, separated by semicolons."
+    model:     Asset_Ref(ModelAsset);         @FGDModel @"?Path to the model for the player."
+    health:    float64 = 100;                 @"?Players initial HP."
+    speed:     float64 = 5.0;                 @"?Players movement speed, in units per second."
+    spectator: bool = false;                  @"?If true, the player will not collide with anything and can fly."
 
     transform = .{position = .{0, 0, 10}};
+
+    create = (e: *Entity)
+    {
+        using player := cast(*Player) e;
+        log_core("Player entity with ID % created.", player.id);
+    };
 
     update = (e: *Entity, dt: float64)
     {
@@ -54,10 +64,11 @@ Player :: struct @Entity @Size:-8,0,-8,8,32,8
             open_map(player.world, get_asset_from_path(MapAsset, "Maps/TexturedTest"));
 
         delta := mouse_delta();
-        transform.rotation.y += -delta.x * 0.02; // mware(@todo): sens
-        transform.rotation.y = fmod_cycling(transform.rotation.y, 360.0);
-        transform.rotation.x += -delta.y * 0.02;
-        transform.rotation.x = clamp(transform.rotation.x, -89, 89);
+        camera.rotation.y += -delta.x * 0.02; // mware(@todo): sens
+        camera.rotation.y = fmod_cycling(camera.rotation.y, 360.0);
+        camera.rotation.x += -delta.y * 0.02;
+        camera.rotation.x = clamp(camera.rotation.x, -89, 89);
+        transform.rotation.y = camera.rotation.y;
         // log_core("Player rotation: %", transform.rotation);
 
         if key_is_pressed(.W)
@@ -78,8 +89,15 @@ Player :: struct @Entity @Size:-8,0,-8,8,32,8
         speed += xx (d.y * 5);
 
         camera.position = transform.position + .{0, 3, 0};
-        camera.rotation = transform.rotation;
         set_camera(*g_Game.renderer, *player.camera);
+    };
+
+    render = (e: *Entity, renderer: *Renderer)
+    {
+        using player := cast(*Player) e;
+
+        if !local && player.model.asset
+            draw_model(renderer, player.model.asset, *player.transform, player.materials);
     };
 
     destroy = (e: *Entity)

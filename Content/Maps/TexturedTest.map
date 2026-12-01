@@ -570,6 +570,8 @@
 "classname" "Player"
 "origin" "8 0 16"
 "angle" "180"
+"model" "Models/Player.glb"
+"materials" "Textures/White"
 }
 // entity 2
 {

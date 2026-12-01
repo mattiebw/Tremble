@@ -163,6 +163,7 @@ resolve_asset_ref :: (ref: *Asset_Ref($T)) -> success: bool
     if !asset
     {
         log_core_error("Failed to resolve asset reference for type % with id %", T, ref.id);
+        ref.asset = null;
         return false;
     }
 
