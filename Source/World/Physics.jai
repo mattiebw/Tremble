@@ -1,6 +1,7 @@
 Physics_State :: struct
 {
     physWorld: b3WorldId;
+    recording: *b3Recording;
 }
 
 Physics_Body :: #type,isa b3BodyId;
@@ -17,6 +18,9 @@ physics_state_init :: (state: *Physics_State) -> success: bool
         return false;
     }
 
+    state.recording = b3CreateRecording(1024 * 1024 * 128);
+    b3World_StartRecording(state.physWorld, state.recording);
+
     log_physics("Created physics world");
     
     return true;
@@ -29,6 +33,10 @@ physics_state_step :: (state: *Physics_State)
 
 physics_state_destroy :: (state: *Physics_State)
 {
+    b3World_StopRecording(state.physWorld);
+    b3SaveRecordingToFile(state.recording, "recording.b3rec");
+    b3DestroyRecording(state.recording);
+
     if b3World_IsValid(state.physWorld)
     {
         b3DestroyWorld(state.physWorld);
@@ -45,6 +53,16 @@ physics_body_destroy :: (body: Physics_Body)
 {
     if physics_body_valid(body)
         b3DestroyBody(body);
+}
+
+vec3_to_b3Vec3 :: inline (v: Vector3) -> b3v: b3Vec3
+{
+    return .{v.x, v.y, v.z};
+}
+
+b3Vec3_add :: inline (a: b3Vec3, b: b3Vec3) -> c: b3Vec3
+{
+    return .{a.x + b.x, a.y + b.y, a.z + b.z};
 }
 
 PHYS_SUBSTEPS: s32 : 4;

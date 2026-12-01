@@ -32,6 +32,7 @@ Player :: struct @Entity @Size:-8,0,-8,8,32,8
 
     camera:    Camera; @FGDIgnore
 
+    capsule:   b3Capsule;
     local:     bool = true;                   @FGDIgnore
     materials: [..]Asset_Ref(MaterialAsset);  @"?Materials to use for the player model, separated by semicolons."
     model:     Asset_Ref(ModelAsset);         @FGDModel @"?Path to the model for the player."
@@ -69,21 +70,84 @@ Player :: struct @Entity @Size:-8,0,-8,8,32,8
         camera.rotation.x += -delta.y * 0.02;
         camera.rotation.x = clamp(camera.rotation.x, -89, 89);
         transform.rotation.y = camera.rotation.y;
-        // log_core("Player rotation: %", transform.rotation);
+
+        playerMovement: Vector3;
+
+        playerMovement.y -= xx (9.81 * dt); // gravity
 
         if key_is_pressed(.W)
-            transform.position += transform_forward(*transform) * (speed * dt);
+            playerMovement += transform_forward(*transform) * (speed * dt);
         if key_is_pressed(.S)
-            transform.position -= transform_forward(*transform) * (speed * dt);
+            playerMovement -= transform_forward(*transform) * (speed * dt);
         if key_is_pressed(.D)
-            transform.position += transform_right(*transform) * (speed * dt);
+            playerMovement += transform_right(*transform) * (speed * dt);
         if key_is_pressed(.A)
-            transform.position -= transform_right(*transform) * (speed * dt);
+            playerMovement -= transform_right(*transform) * (speed * dt);
 
-        if key_is_pressed(.SPACE)
-            transform.position.y += xx (speed * 0.5 * dt);
-        if key_is_pressed(.LSHIFT)
-            transform.position.y -= xx (speed * 0.5 * dt);
+        capsule.center1.x = 0;
+        capsule.center1.y = 0.5;
+        capsule.center1.z = 0;
+        capsule.center2.x = 0;
+        capsule.center2.y = 2.7;
+        capsule.center2.z = 0;
+
+        filter := b3DefaultQueryFilter();
+        fraction := b3World_CastMover(player.world.physics.physWorld, vec3_to_b3Vec3(transform.position), *capsule, vec3_to_b3Vec3(playerMovement), filter, null, null);
+        safe := playerMovement * fraction;
+
+        // mware(@todo): Yuck - we need to make some overloads.
+        capsule.center1.x += safe.x;
+        capsule.center1.y += safe.y;
+        capsule.center1.z += safe.z;
+        capsule.center2.x += safe.x;
+        capsule.center2.y += safe.y;
+        capsule.center2.z += safe.z;
+
+        MAX_PLANES :: 16;
+        Plane_Callback_Data :: struct
+        {
+            planes: [MAX_PLANES]b3CollisionPlane;
+            planeCount: s32 = 0;
+        }
+
+        plane_callback :: (shapeId: b3ShapeId, plane: *b3PlaneResult, planeCount: s32, _context: *void) -> bool #c_call
+        {
+            push_context
+            {
+                data := cast(*Plane_Callback_Data) _context;
+                data.planeCount = min(planeCount, MAX_PLANES);
+                for 0..data.planeCount-1
+                {
+                    data.planes[it].plane = plane[it].plane;
+                    data.planes[it].pushLimit = FLOAT32_MAX;
+                    data.planes[it].clipVelocity = true;
+                }
+            }
+            return true;
+        }
+
+        planes: Plane_Callback_Data;
+        b3World_CollideMover(player.world.physics.physWorld, vec3_to_b3Vec3(transform.position), *capsule, filter, plane_callback, *planes);
+        
+        solveResult := b3SolvePlanes(.{0, 0, 0}, planes.planes.data, planes.planeCount);
+
+        capsule.center1.x += solveResult.delta.x;
+        capsule.center1.y += solveResult.delta.y;
+        capsule.center1.z += solveResult.delta.z;
+        capsule.center2.x += solveResult.delta.x;
+        capsule.center2.y += solveResult.delta.y;
+        capsule.center2.z += solveResult.delta.z;
+
+        clipped := b3ClipVector(vec3_to_b3Vec3(playerMovement), planes.planes.data, planes.planeCount);
+
+        transform.position.x += safe.x + clipped.x;
+        transform.position.y += safe.y + clipped.y;
+        transform.position.z += safe.z + clipped.z;
+
+        // if key_is_pressed(.SPACE)
+        //     transform.position.y += xx (speed * 0.5 * dt);
+        // if key_is_pressed(.LSHIFT)
+        //     transform.position.y -= xx (speed * 0.5 * dt);
 
         d := mouse_wheel_delta();
         speed += xx (d.y * 5);
@@ -128,3 +192,5 @@ Player :: struct @Entity @Size:-8,0,-8,8,32,8
 // }
 
 #scope_file
+
+#import "jai-box3d";

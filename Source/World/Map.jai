@@ -90,7 +90,15 @@ map_entity_add_static_physics :: (e: *MapEntity)
             continue;
         }
 
-        hull := b3CreateHull(xx it.vertices.data, xx it.vertices.count, xx it.vertices.count);
+        verts: [..]b3Vec3;
+        defer array_free(verts);
+        array_resize(*verts, it.vertices.count);
+        for *it.vertices
+        {
+            verts[it_index] = vec3_to_b3Vec3(it.position);
+        }
+
+        hull := b3CreateHull(verts.data, xx verts.count, xx verts.count);
         if !hull
         {
             log_core_error("Failed to create physics hull for map brush %", it_index);
