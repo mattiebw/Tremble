@@ -15,15 +15,18 @@
         "mware",
         "RGBA",
         "scancode",
+        "screenspace",
         "SDLK",
         "serialise",
         "stbi",
         "Steamworks",
         "SUBSTEPS",
         "targetname",
+        "texel",
         "tmat",
         "tprint",
         "Trenchbroom",
+        "verts",
         "worldspawn"
     ]
 }

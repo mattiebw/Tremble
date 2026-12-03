@@ -204,6 +204,7 @@ render_game :: (using game: *Game)
     begin_frame(*renderer);
 
     world_render(*world, *renderer);
+    flush_text_batches(*renderer);
 
     end_frame(*renderer);
 }

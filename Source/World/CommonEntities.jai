@@ -17,6 +17,13 @@ PropEntity :: struct @Entity
 
         if (prop.model.asset)
             draw_model(renderer, prop.model.asset, *prop.transform, prop.materials);
+
+        w, h := measure_string(renderer.defaultFont.asset, "Monkey");
+        textTf := prop.transform;
+        textTf.position.y += 2.0;
+        textTf.position.x += 1;
+        textTf.position.z += w / 2.0;
+        draw_text(renderer, "Monkey", *textTf, renderer.defaultFont.asset, Vector4.{1, 1, 1, 1});
     };
 
     destroy = (e: *Entity)

@@ -12,13 +12,13 @@ texture_load_from_file :: (path: string, texture: *Texture) -> success: bool
     return texture_load(data, texture);
 }
 
-texture_load :: (data: string, texture: *Texture) -> success: bool
+texture_load :: (data: string, texture: *Texture, nearest: bool = true) -> success: bool
 {
     width, height, channels: s32;
     image := stbi_load_from_memory(data.data, xx data.count, *width, *height, *channels, 4);
     if !image
     {
-        log_core_error("Failed to load texture: %", stbi_failure_reason());
+        log_core_error("Failed to load texture: %", to_string(stbi_failure_reason()));
         return false;
     }
     defer stbi_image_free(image);
@@ -28,8 +28,16 @@ texture_load :: (data: string, texture: *Texture) -> success: bool
     // mware(@todo): Configurable per texture in the meta file.
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    if nearest
+    {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    else
+    {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    }
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, xx width, xx height, 0, GL_RGBA, GL_UNSIGNED_BYTE, image);
     glGenerateMipmap(GL_TEXTURE_2D);
 

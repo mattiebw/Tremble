@@ -251,7 +251,7 @@ get_asset_of_runtime_type :: (type: Type, id: u64) -> Asset_Ref(Asset)
 
 add_asset_with_path :: (path: string, asset: *$T) #expand
 {
-    // log("Registering asset of type % with path '%'", T, path);
+    log("Registering asset of type % with path '%'", T, path);
     id := HashAssetPath(path);
     asset.id = id;
     add_asset(id, asset);

@@ -18,24 +18,21 @@ MSDF_Metrics :: struct
 
 MSDF_Glyph :: struct
 {
-    Glyph :: struct
+    unicode: u32;
+    advance: float32;
+    planeBounds: struct
     {
-        unicode: u32;
-        advance: float32;
-        planeBounds: struct
-        {
-            left: float32;
-            bottom: float32;
-            right: float32;
-            top: float32;
-        }
-        atlasBounds: struct
-        {
-            left: float32;
-            bottom: float32;
-            right: float32;
-            top: float32;
-        }
+        left: float32;
+        bottom: float32;
+        right: float32;
+        top: float32;
+    }
+    atlasBounds: struct
+    {
+        left: float32;
+        bottom: float32;
+        right: float32;
+        top: float32;
     }
 }
 
@@ -50,8 +47,9 @@ FontAsset :: struct @Asset
 {
     using #as asset: Asset;
 
-    msdf:  MSDF_Info;
-    atlas: Asset_Ref(TextureAsset);
+    msdf:         MSDF_Info;
+    characterMap: Table(u8, *MSDF_Glyph);
+    atlas:        Asset_Ref(TextureAsset);
 }
 
 Text_Vertex :: struct
@@ -63,6 +61,8 @@ Text_Vertex :: struct
 
 unload_font_asset :: (font: *FontAsset)
 {
+    table_reset(*font.characterMap);
+    array_free(font.msdf.glyphs);
 }
 
 process_font :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
@@ -85,17 +85,41 @@ process_font :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
         return true, false;
 
     atlas: TextureAsset;
-    success = texture_load(fileData, *atlas.texture);
+    success = texture_load(fileData, *atlas.texture, false);
     if !success
     {
         log_core_error("Failed to load font atlas texture: %", loadInfo.inPath);
         return true, false;
     }
 
-    add_asset_with_path(tprint("%/Atlas", loadInfo.relPath), *atlas);
-    font.atlas.id = atlas.id;
+    // Build the character map for quick lookup of glyphs by character code.
+    // We only support ASCII characters for now, but this can be expanded in the future.
+    for *font.msdf.glyphs
+        table_add(*font.characterMap, xx it.unicode, it);
+
+    texName := tprint("%/Atlas", loadInfo.relPath);
+    add_asset_with_path(texName, *atlas);
+    font.atlas.id = HashAssetPath(texName);
 
     add_asset_with_path(loadInfo.relPath, *font);
 
     return true, true;
 } @AssetLoader
+
+// mware(@todo): Incomplete
+measure_string :: (font: *FontAsset, text: string) -> width: float32, height: float32
+{
+    width  := 0.0;
+    height := font.msdf.metrics.lineHeight;
+
+    for text
+    {
+        found, glyph := table_find(*font.characterMap, xx it);
+        if !found
+            continue;
+
+        width += glyph.advance;
+    }
+
+    return width, height;
+}
