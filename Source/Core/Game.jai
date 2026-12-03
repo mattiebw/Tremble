@@ -132,8 +132,8 @@ run_game :: (using game: *Game)
 
 update_game :: (using game: *Game)
 {
-    SteamAPI_RunCallbacks();
     update_input();
+    network_update();
 
     event: SDL_Event;
     while SDL_PollEvent(*event)
@@ -165,6 +165,8 @@ update_game :: (using game: *Game)
                     case SDLK_R; 
                         shouldRestart = !shouldRestart;
                         log_core("Restart %.", ifx shouldRestart then "enabled" else "disabled");
+                    case SDLK_L;
+                        lobby_create(false, 4);
                 }
         }
     }

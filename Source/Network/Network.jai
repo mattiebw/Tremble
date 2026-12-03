@@ -1,15 +1,38 @@
+Server :: struct
+{
+
+}
+
+Connection :: struct
+{
+    
+}
+
+Lobby :: struct
+{
+    isHost: bool;
+    lobbyID: u64;
+}
+
+g_CurrentLobby: Lobby;
+
 init_network :: () -> bool
 {
-    if !init_steam()
+    if !steam_init()
         return false;
 
     log_network("Network initialized successfully.");
     return true;
 }
 
+network_update :: ()
+{
+    steam_update();
+}
+
 shutdown_network :: ()
 {
-    shutdown_steam();
+    steam_shutdown();
 }
 
 LOG_SECTION_NETWORK := Log_Section.{name = "Network"};
