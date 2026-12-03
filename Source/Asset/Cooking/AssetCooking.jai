@@ -91,6 +91,7 @@ get_asset_cookers :: () -> Table(string, *Asset_Cooker_Info)
 
     table_add(*table, "gltf",  *ASSET_COOKER_MODEL);
     table_add(*table, "glb",   *ASSET_COOKER_MODEL);
+    table_add(*table, "obj",   *ASSET_COOKER_MODEL);
 
     table_add(*table, "mat",   *ASSET_COOKER_MATERIAL);
 

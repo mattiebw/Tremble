@@ -14,9 +14,11 @@ Renderer :: struct
     hue: float;
 
     // Default assets
-    defaultMaterial:   Asset_Ref(MaterialAsset);
-    defaultFontShader: Asset_Ref(ShaderAsset);
-    defaultFont:       Asset_Ref(FontAsset);
+    defaultMaterial:       Asset_Ref(MaterialAsset);
+    defaultFontShader:     Asset_Ref(ShaderAsset);
+    defaultFont:           Asset_Ref(FontAsset);
+    defaultSkyboxModel:    Asset_Ref(ModelAsset);
+    defaultSkyboxMaterial: Asset_Ref(MaterialAsset);
 }
 
 Text_Batch :: struct
@@ -44,8 +46,8 @@ Camera :: struct
 
 Transforms :: struct
 {
-    mvp:   Matrix4 = Matrix4_Identity;
     model: Matrix4 = Matrix4_Identity;
+    mvp:   Matrix4 = Matrix4_Identity;
 }
 
 init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
@@ -120,6 +122,20 @@ load_default_assets :: (using renderer: *Renderer) -> bool
         return false;
     }
 
+    defaultSkyboxModel = get_asset_from_path(ModelAsset, "Models/Skybox");
+    if !defaultSkyboxModel
+    {
+        log_render_error("Failed to get default skybox model.");
+        return false;
+    }
+
+    defaultSkyboxMaterial = get_asset_from_path(MaterialAsset, "Materials/Skybox");
+    if !defaultSkyboxMaterial
+    {
+        log_render_error("Failed to get default skybox material.");
+        return false;
+    }
+
     return true;
 }
 
@@ -134,6 +150,16 @@ begin_frame :: (using renderer: *Renderer)
 
     glClear(GL_DEPTH_BUFFER_BIT);
 
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_DEPTH_TEST);
+
+    set_camera_no_translation(renderer, renderer.camera);
+    bind_material(renderer, defaultSkyboxMaterial.asset);
+    mat: []Asset_Ref(MaterialAsset) = .[defaultSkyboxMaterial];
+    tf: Transform;
+    draw_model(renderer, defaultSkyboxModel.asset, *tf, mat);
+    set_camera(renderer, renderer.camera);
+
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
@@ -142,8 +168,26 @@ begin_frame :: (using renderer: *Renderer)
 set_camera :: (using renderer: *Renderer, newCam: *Camera)
 {
     camera = newCam;
-    proj := projection_matrix_from_camera(camera, g_Game);
-    vpMatrix = multiply(proj, view_matrix_from_camera(camera));
+    if !camera
+        vpMatrix = Matrix4_Identity;
+    else
+    {
+        pMatrix := projection_matrix_from_camera(camera, g_Game);
+        vpMatrix = multiply(pMatrix, view_matrix_from_camera(camera));
+    }
+}
+
+set_camera_no_translation :: (using renderer: *Renderer, newCam: *Camera)
+{
+    camera = newCam;
+    if !camera
+        vpMatrix = Matrix4_Identity;
+    else
+    {
+        pMatrix := projection_matrix_from_camera(camera, g_Game);
+        viewMat := view_matrix_from_camera(camera, false);
+        vpMatrix = multiply(pMatrix, viewMat);
+    }
 }
 
 end_frame :: (using renderer: *Renderer)
@@ -439,11 +483,12 @@ transformation_matrix_from_transform :: (transform: *Transform) -> Matrix4
     return translation * rotation * scale;
 }
 
-view_matrix_from_camera :: (using camera: *Camera) -> Matrix4
+view_matrix_from_camera :: (using camera: *Camera, $Translate: bool = true) -> Matrix4
 {
     view := Matrix4_Identity;
     view = rotate(view, conjugate(euler_to_quaternion(camera.rotation)));
-    view = translate(view, -camera.position);
+    #if (Translate)
+        view = translate(view, -camera.position);
     return view;
 }
 

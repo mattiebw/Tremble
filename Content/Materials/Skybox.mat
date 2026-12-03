@@ -1,0 +1,4 @@
+{
+    "shader": "Shaders/Skybox",
+    "albedo": "Textures/Skybox"
+}
