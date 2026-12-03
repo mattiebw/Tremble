@@ -72,6 +72,14 @@ ASSET_COOKER_MAP: Asset_Cooker_Info : .{
     metaMode  = .NONE,
 };
 
+ASSET_COOKER_FONT: Asset_Cooker_Info : .{
+    create    = null,
+    free      = null,
+    cooker    = font_processor_cook,
+    state     = null,
+    metaMode  = .NONE,
+};
+
 get_asset_cookers :: () -> Table(string, *Asset_Cooker_Info)
 {
     table: Table(string, *Asset_Cooker_Info);
@@ -87,6 +95,8 @@ get_asset_cookers :: () -> Table(string, *Asset_Cooker_Info)
     table_add(*table, "mat",   *ASSET_COOKER_MATERIAL);
 
     table_add(*table, "map",   *ASSET_COOKER_MAP);
+
+    table_add(*table, "ttf",   *ASSET_COOKER_FONT);
 
     return table;
 };
@@ -336,6 +346,7 @@ COOK_TIMES_MAGIC   :: 0x54414354; // "TACT", Tremble Asset Cook Times
 COOK_TIMES_FILE    :: "Build/AssetCookTimes.bin";
 CONTENT_DIR        :: "Content";
 COOKED_CONTENT_DIR :: "Build/Content";
+TEMP_DIR           :: "Temp";
 IGNORE_EXTENSIONS  :: string.["meta"];
 
 #scope_file
@@ -348,5 +359,6 @@ IGNORE_EXTENSIONS  :: string.["meta"];
 #load "ModelProcessor.jai";
 #load "ShaderProcessor.jai";
 #load "TextureProcessor.jai";
+#load "FontProcessor.jai";
 
 }

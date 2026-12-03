@@ -7,6 +7,10 @@ Renderer :: struct
     vpMatrix:          Matrix4;
     transformsUBO:     GLuint;
 
+    textVerts:         [..]Text_Vertex;
+    textBuffer:        GLuint;
+    textBufferSize:    s32;
+
     // Test stuff
     hue: float;
 
@@ -66,8 +70,9 @@ init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
         gl_enable_debug_output(g_Args.glDebugBreak);
     }
 
-    // Create the transforms UBO
+    // Create buffers.
     glGenBuffers(1, *transformsUBO);
+    glGenBuffers(1, *textBuffer);
     
     end := current_time_monotonic();
     log_render("OpenGL context creation took %ms.", to_milliseconds(end - now));
@@ -149,6 +154,11 @@ draw_model :: (using renderer: *Renderer, model: *ModelAsset, transform: *Transf
 
 shutdown_renderer :: (using renderer: *Renderer)
 {
+    if textBuffer != 0
+        glDeleteBuffers(1, *textBuffer);
+
+    array_free(textVerts);
+
     if transformsUBO != 0
         glDeleteBuffers(1, *transformsUBO);
 

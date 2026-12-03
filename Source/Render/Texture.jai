@@ -3,13 +3,22 @@ Texture :: struct
     id: GLuint;
 }
 
-texture_load :: (path: string, texture: *Texture) -> success: bool
+texture_load_from_file :: (path: string, texture: *Texture) -> success: bool
+{
+    data := read_entire_file(path);
+    if !data
+        return false;
+    defer free(data);
+    return texture_load(data, texture);
+}
+
+texture_load :: (data: string, texture: *Texture) -> success: bool
 {
     width, height, channels: s32;
-    image := stbi_load(to_c_string(path,, temp), *width, *height, *channels, 4);
+    image := stbi_load_from_memory(data.data, xx data.count, *width, *height, *channels, 4);
     if !image
     {
-        log_core_error("Failed to load texture '%': %", path, stbi_failure_reason());
+        log_core_error("Failed to load texture: %", stbi_failure_reason());
         return false;
     }
     defer stbi_image_free(image);
@@ -32,6 +41,45 @@ texture_free :: (texture: *Texture)
     if texture.id != 0
         glDeleteTextures(1, *texture.id);
 }
+
+process_texture :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
+{
+    if path_extension(loadInfo.inPath) != "ttex"
+        return false, false;
+
+    textureAsset: TextureAsset;
+    success := texture_load_from_file(loadInfo.inPath, *textureAsset.texture);
+    if !success
+    {
+        log_core_error("Failed to load texture: %", loadInfo.inPath);
+        return true, false;
+    }
+    add_asset_with_path(loadInfo.relPath, *textureAsset);
+    // log_core("Loaded texture: %, id: %", loadInfo.relPath, textureAsset.id);
+
+    return true, true;
+} @AssetLoader
+
+process_image :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bool
+{
+    if path_extension(loadInfo.inPath) != "timg"
+        return false, false;
+
+    imageAsset: ImageAsset;
+    imageAsset.data.data = stbi_load(to_c_string(loadInfo.inPath,, temp), *imageAsset.width, *imageAsset.height, *imageAsset.channels, 0);
+    if (!imageAsset.data.data)
+    {
+        log_core_error("Failed to load image: %", loadInfo.inPath);
+        return true, false;
+    }
+
+    imageAsset.data.count = imageAsset.width * imageAsset.height * imageAsset.channels;
+    // log_core("Loaded image: % (width: %, height: %, channels: %, size: % bytes)", loadInfo.relPath, imageAsset.width, imageAsset.height, imageAsset.channels, imageAsset.data.count);
+
+    add_asset_with_path(loadInfo.relPath, *imageAsset);
+
+    return true, true;
+} @AssetLoader
 
 #scope_file
 

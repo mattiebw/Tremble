@@ -11,7 +11,6 @@
 // 
 
 SETUP_DIR          :: "Temp";
-
 EXE_NAME           :: "Tremble";
 OUTPUT_DIR         :: "Build";
 INTERMEDIATE_DIR   :: "Build/Intermediates";
@@ -110,6 +109,7 @@ build :: ()
     add_build_string(tprint("WITH_TESTS    :: %;", withTests), w);
     add_build_string(tprint("CODEGEN_DEBUG :: %;", printCodegenDebug), w);
     add_build_string(tprint("JAILS         :: %;", #exists(JAILS_DIAGNOSTICS_BUILD)), w);
+    add_build_string(tprint("ROOT          :: \"%\";", path_strip_filename(#filepath)), w);
 
     // Cook related constants.
     add_build_string(tprint("SHOULD_COOK   :: %;", shouldCook), w);

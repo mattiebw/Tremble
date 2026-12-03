@@ -10,6 +10,8 @@
         "memcpy",
         "memset",
         "Metaprogram",
+        "msdf",
+        "msdfgen",
         "mware",
         "RGBA",
         "scancode",

@@ -196,7 +196,7 @@ Player :: struct @Entity @Size:-8,0,-8,8,32,8
     destroy = (e: *Entity)
     {
         using player := cast(*Player) e;
-        log_core("Player entity with ID % and % HP destroyed.", player.id, player.health);
+        array_free(player.materials);
     };
 }
 

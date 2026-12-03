@@ -167,6 +167,7 @@ tremble_log_error_box :: #bake_arguments log_to_bake(flags = Log_Flags.ERROR, us
 #load "Render/Mesh.jai";
 #load "Render/Texture.jai";
 #load "Render/Material.jai";
+#load "Render/Font.jai";
 
 #load "World/Entity.jai";
 #load "World/World.jai";

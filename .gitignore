@@ -6,3 +6,4 @@ Temp/
 *.pdb
 *.rdi
 *.blend1
+!Tools/*.exe
