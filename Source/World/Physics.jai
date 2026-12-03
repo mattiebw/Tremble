@@ -60,9 +60,24 @@ vec3_to_b3Vec3 :: inline (v: Vector3) -> b3v: b3Vec3
     return .{v.x, v.y, v.z};
 }
 
+b3Vec3_to_vec3 :: inline (v: b3Vec3) -> vec: Vector3
+{
+    return .{v.x, v.y, v.z};
+}
+
 b3Vec3_add :: inline (a: b3Vec3, b: b3Vec3) -> c: b3Vec3
 {
     return .{a.x + b.x, a.y + b.y, a.z + b.z};
+}
+
+b3Vec3_sub :: inline (a: b3Vec3, b: b3Vec3) -> c: b3Vec3
+{
+    return .{a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+b3Vec3_mul :: inline (a: b3Vec3, b: float32) -> c: b3Vec3
+{
+    return .{a.x * b, a.y * b, a.z * b};
 }
 
 PHYS_SUBSTEPS: s32 : 4;
