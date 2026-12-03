@@ -33,6 +33,8 @@ network_update :: ()
 shutdown_network :: ()
 {
     steam_shutdown();
+
+    g_CurrentLobby = .{};
 }
 
 LOG_SECTION_NETWORK := Log_Section.{name = "Network"};

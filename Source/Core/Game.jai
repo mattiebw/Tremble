@@ -167,6 +167,8 @@ update_game :: (using game: *Game)
                         log_core("Restart %.", ifx shouldRestart then "enabled" else "disabled");
                     case SDLK_L;
                         lobby_create(false, 4);
+                    case SDLK_J;
+                        lobby_join_first();
                 }
         }
     }
