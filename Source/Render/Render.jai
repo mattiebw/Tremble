@@ -321,7 +321,9 @@ text_batch_add_text :: (batch: *Text_Batch, text: string, tf: *Transform, font: 
     tfMat   := transformation_matrix_from_transform(tf);
     fsScale := 1.0 / (font.msdf.metrics.ascender - font.msdf.metrics.descender);
 
+    w, h := measure_string(font, text);
     pen: Vector2;
+    pen.x = -w / 2.0;
 
     for text
     {

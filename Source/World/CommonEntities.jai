@@ -21,8 +21,6 @@ PropEntity :: struct @Entity
         w, h := measure_string(renderer.defaultFont.asset, "Monkey");
         textTf := prop.transform;
         textTf.position.y += 2.0;
-        textTf.position.x += 1;
-        textTf.position.z += w / 2.0;
         draw_text(renderer, "Monkey", *textTf, renderer.defaultFont.asset, Vector4.{1, 1, 1, 1});
     };
 
@@ -80,8 +78,16 @@ Player :: struct @Entity @Size:-8,0,-8,8,32,8
         // Some debug keys.    
         if key_is_pressed_this_frame(.F1)
             log_core("Player position: %, rotation: %", player.transform.position, player.transform.rotation);
-        if key_is_pressed(.F2) // Reload the map.
-            open_map(player.world, get_asset_from_path(MapAsset, "Maps/TexturedTest"));
+        if key_is_pressed_this_frame(.F2)
+            world_change_map(player.world, get_asset_from_path(MapAsset, "Maps/TexturedTest"));
+        if key_is_pressed_this_frame(.F3)
+            world_change_map(player.world, get_asset_from_path(MapAsset, "Maps/SecondaryMap"));
+        if key_is_pressed_this_frame(.F4)
+        {
+            handshakePacket := create_packet(Handshake_Packet);
+            handshakePacket.sourceId = g_LocalSteamID;
+            send_packet_to_lobby(*handshakePacket);
+        }
 
         // Update camera rotation based on mouse movement.
         mouseDelta := mouse_delta();

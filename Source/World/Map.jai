@@ -297,7 +297,7 @@ set_property_by_string :: (ptr: *void, type: *Type_Info, offset: s64, value: str
             log_core_error("Trying to set property of type struct \"%\", but we don't know how to set it", subStructInfo.name);
         case .ARRAY;
             arrayInfo := cast(*Type_Info_Array) type;
-            
+
             values := split(value, #char ";",, temp);
             // Process the values and set the array elements accordingly.
             if arrayInfo.array_type ==
@@ -382,8 +382,6 @@ parse_map_vec3 :: (str: string) -> vec3: Vector3, success: bool
 // allow nested struct members to be set. So for example, we could set "origin" to "transform.position", and "angle" to "transform.rotation.y".
 open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
 {
-    world_destroy_all_entities(world);
-
     mapEnt := cast(*MapEntity) new_entity_in_container(*world.entities, MapEntity);
     mapEnt.world = world;
     mapEnt.map = map;

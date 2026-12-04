@@ -45,4 +45,32 @@ world_destroy_all_entities :: (world: *World)
     destroy_entity_container(*world.entities);
 }
 
+world_change_map :: (world: *World, map: Asset_Ref(MapAsset))
+{
+    if g_CurrentLobby.isHost
+    {
+        packet := create_packet(Map_Change_Packet);
+        packet.newMap = map;
+        send_packet_to_lobby(*packet);
+    }
+    else if g_CurrentLobby.lobbyID != 0
+        lobby_leave();
+
+    world_open_map(world, map);
+}
+
+world_open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
+{
+    if !map.asset
+    {
+        log_core_error("Failed to open map. Map asset is null.");
+        return false;
+    }
+
+    world_destroy_all_entities(world);
+    open_map(world, map);
+
+    return true;
+}
+
 #scope_file

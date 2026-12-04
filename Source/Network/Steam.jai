@@ -1,6 +1,12 @@
 steamMatchmaking: *ISteamMatchmaking;
 steamUtils:       *ISteamUtils;
 steamUser:        *ISteamUser;
+steamMessages:    *ISteamNetworkingMessages;
+steamNetUtils:    *ISteamNetworkingUtils;
+steamFriends:     *ISteamFriends;
+
+g_NetworkInitialised: bool = false;
+g_LocalSteamID:       u64 = 0;
 
 steam_init :: () -> bool
 {
@@ -17,6 +23,16 @@ steam_init :: () -> bool
     steamMatchmaking = SteamAPI_SteamMatchmaking_v009();
     steamUtils       = SteamAPI_SteamUtils_v010();
     steamUser        = SteamAPI_SteamUser_v023();
+    steamMessages    = SteamAPI_SteamNetworkingMessages_SteamAPI_v002();
+    steamNetUtils    = SteamAPI_SteamNetworkingUtils_SteamAPI_v004();
+    steamFriends     = SteamAPI_SteamFriends_v017();
+
+    // We will be using the Steam relay network for p2p networking.
+    // Therefore, we should init this now. We could wait until we actually use it,
+    // but then there would be a small delay.
+    SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess(steamNetUtils);
+
+    g_LocalSteamID = SteamAPI_ISteamUser_GetSteamID(steamUser);
 
     log_network("Hello, %! Welcome to TREMBLE.", steam_get_persona_name());
 
@@ -59,21 +75,16 @@ steam_update :: ()
                     log_network_error_box("Failed to create lobby: %", create.m_eResult);
                     continue;
                 }
-
-                owner := SteamAPI_ISteamMatchmaking_GetLobbyOwner(steamMatchmaking, create.m_ulSteamIDLobby);
-                me    := SteamAPI_ISteamUser_GetSteamID(steamUser);
-                g_CurrentLobby.isHost  = owner == me;
-                g_CurrentLobby.lobbyID = create.m_ulSteamIDLobby;
-
+                
                 name := tprint("%'s TREMBLE lobby\0", steam_get_persona_name());
-                success := SteamAPI_ISteamMatchmaking_SetLobbyData(steamMatchmaking, g_CurrentLobby.lobbyID, "name", name.data);
+                success := SteamAPI_ISteamMatchmaking_SetLobbyData(steamMatchmaking, create.m_ulSteamIDLobby, "name", name.data);
                 if !success
                     log_network_error_box("Failed to set lobby name: Steam API call failed.");
-                success = SteamAPI_ISteamMatchmaking_SetLobbyData(steamMatchmaking, g_CurrentLobby.lobbyID, "tremble", "yes!");
+                success = SteamAPI_ISteamMatchmaking_SetLobbyData(steamMatchmaking, create.m_ulSteamIDLobby, "tremble", "yes!");
                 if !success
                     log_network_error_box("Failed to set lobby data: Steam API call failed.");
 
-                log_network("Successfully created lobby with ID %.", g_CurrentLobby.lobbyID);
+                log_network("Successfully created lobby with ID %.", create.m_ulSteamIDLobby);
 
             case LobbyMatchList_t.k_iCallback;
                 matchList := cast(*LobbyMatchList_t) msg.m_pubParam;
@@ -96,12 +107,9 @@ steam_update :: ()
                 lobby_join(lobbyID);
 
             case LobbyChatUpdate_t.k_iCallback;
-                log("lobby chat update callback received.");
                 update := cast(*LobbyChatUpdate_t) msg.m_pubParam;
-                if update.m_ulSteamIDLobby == g_CurrentLobby.lobbyID
-                {
-                    log("Player %: %", member_state_change_to_string(xx update.m_rgfChatMemberStateChange), update.m_ulSteamIDUserChanged);
-                }
+                handle_lobby_chat_update(update);
+
             case LobbyEnter_t.k_iCallback;
                 enter := cast(*LobbyEnter_t) msg.m_pubParam;
 
@@ -111,14 +119,111 @@ steam_update :: ()
                     continue;
                 }
 
-                g_CurrentLobby.isHost = false;
+                owner := SteamAPI_ISteamMatchmaking_GetLobbyOwner(steamMatchmaking, enter.m_ulSteamIDLobby);
+                g_CurrentLobby.host    = steam_id_to_lobby_member(owner);
+                g_CurrentLobby.isHost  = g_CurrentLobby.host.steamID == g_LocalSteamID;
                 g_CurrentLobby.lobbyID = enter.m_ulSteamIDLobby;
 
                 name       := SteamAPI_ISteamMatchmaking_GetLobbyData(steamMatchmaking, g_CurrentLobby.lobbyID, "name");
                 players    := SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(steamMatchmaking, g_CurrentLobby.lobbyID);
                 maxPlayers := SteamAPI_ISteamMatchmaking_GetLobbyMemberLimit(steamMatchmaking, g_CurrentLobby.lobbyID);
                 log_network("Joined lobby \"%\", players %/%.", to_string(name), players, maxPlayers);
+                
+            case SteamRelayNetworkStatus_t.k_iCallback;
+                status := cast(*SteamRelayNetworkStatus_t) msg.m_pubParam;
+                log_network("Steam relay network status: %", status.m_eAvail);
+                if status.m_eAvail == .Current
+                    g_NetworkInitialised = true;
+
+            case SteamNetworkingMessagesSessionRequest_t.k_iCallback;
+                request := cast(*SteamNetworkingMessagesSessionRequest_t) msg.m_pubParam;
+                handle_session_request(request);
+
+            case SteamNetworkingMessagesSessionFailed_t.k_iCallback;
+                failed := cast(*SteamNetworkingMessagesSessionFailed_t) msg.m_pubParam;
+                log_network_error_box("Steam networking session failed; % (%).", failed.m_info.m_eEndReason, to_string(failed.m_info.m_szEndDebug.data));
         }
+    }
+
+    messages: [32]*SteamNetworkingMessage_t;
+    while true
+    {
+        numMessages := SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel(steamMessages, TREMBLE_CHANNEL, messages.data, xx messages.count);
+        if numMessages <= 0
+            break;
+
+        for 0..numMessages-1
+        {
+            log("received message");
+            message := messages[it];
+            handle_message(message);
+            SteamAPI_SteamNetworkingMessage_t_Release(message);
+        }
+    }
+}
+
+handle_lobby_chat_update :: (update: *LobbyChatUpdate_t)
+{
+    if update.m_ulSteamIDLobby != g_CurrentLobby.lobbyID
+        return;
+
+    log_network("Player %: %", member_state_change_to_string(xx update.m_rgfChatMemberStateChange), update.m_ulSteamIDUserChanged);
+    if update.m_rgfChatMemberStateChange ==
+    {
+        case xx EChatMemberStateChange.EChatMemberStateChangeEntered;
+            member := Lobby_Member.{
+                name = to_string(SteamAPI_ISteamFriends_GetFriendPersonaName(steamFriends, update.m_ulSteamIDUserChanged)),
+                steamID = update.m_ulSteamIDUserChanged
+            };
+            SteamAPI_SteamNetworkingIdentity_SetSteamID64(*member.identity, member.steamID);
+            array_add(*g_CurrentLobby.members, member);
+            if g_CurrentLobby.isHost
+            {
+                packet := create_packet(Handshake_Packet);
+                packet.sourceId = g_LocalSteamID;
+                send_packet_to_steamid(*packet, member.steamID);
+            }
+        case xx EChatMemberStateChange.EChatMemberStateChangeLeft;
+            for g_CurrentLobby.members
+            {
+                if it.steamID == update.m_ulSteamIDUserChanged
+                {
+                    remove it;
+                    break;
+                }
+            }
+    }
+}
+
+handle_session_request :: (request: *SteamNetworkingMessagesSessionRequest_t)
+{
+    sender  := SteamAPI_SteamNetworkingIdentity_GetSteamID64(*request.m_identityRemote);
+    if g_CurrentLobby.isHost
+    {
+        isMember := false;
+        for g_CurrentLobby.members
+        {
+            if it.steamID == sender
+            {
+                isMember = true;
+                break;
+            }
+        }
+        if !isMember
+        {
+            log_network_error_box("Received session request from non-lobby member %.", sender);
+            return;
+        }
+        SteamAPI_ISteamNetworkingMessages_AcceptSessionWithUser(steamMessages, *request.m_identityRemote);
+    }
+    else
+    {
+        if sender != g_CurrentLobby.host.steamID
+        {
+            log_network_error_box("Received session request from non-host %.", sender);
+            return;
+        }
+        SteamAPI_ISteamNetworkingMessages_AcceptSessionWithUser(steamMessages, *request.m_identityRemote);
     }
 }
 
@@ -136,8 +241,19 @@ member_state_change_to_string :: (stateChange: EChatMemberStateChange) -> string
     return "unknown";
 }
 
+CheckNetworkInitialised :: (what: string) #expand
+{
+    if !g_NetworkInitialised
+    {
+        log_network_error_box("Failed to %: network not initialized.", what);
+        `return;
+    }
+}
+
 lobby_create :: (friendsOnly: bool, maxPlayers: s32)
 {
+    CheckNetworkInitialised("create lobby");
+
     if g_CurrentLobby.lobbyID != 0
         lobby_leave();
 
@@ -151,6 +267,8 @@ lobby_create :: (friendsOnly: bool, maxPlayers: s32)
 // Find the first tremble lobby.
 lobby_join_first :: ()
 {
+    CheckNetworkInitialised("join first lobby");
+
     if (g_CurrentLobby.lobbyID != 0)
         lobby_leave();
 
@@ -161,6 +279,8 @@ lobby_join_first :: ()
 
 lobby_join :: (lobbyID: u64)
 {
+    CheckNetworkInitialised("join lobby");
+
     if g_CurrentLobby.lobbyID != 0
         lobby_leave();
 
@@ -173,9 +293,20 @@ lobby_join :: (lobbyID: u64)
 
 lobby_leave :: ()
 {
+    CheckNetworkInitialised("leave lobby");
+
     log_network("Leaving lobby with ID %.", g_CurrentLobby.lobbyID);
     SteamAPI_ISteamMatchmaking_LeaveLobby(steamMatchmaking, g_CurrentLobby.lobbyID);
     g_CurrentLobby = .{};
+}
+
+steam_id_to_lobby_member :: (steamID: u64) -> Lobby_Member
+{
+    member: Lobby_Member;
+    member.steamID = steamID;
+    member.name = to_string(SteamAPI_ISteamFriends_GetFriendPersonaName(steamFriends, steamID));
+    SteamAPI_SteamNetworkingIdentity_SetSteamID64(*member.identity, steamID);
+    return member;
 }
 
 #scope_file

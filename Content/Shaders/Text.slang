@@ -14,8 +14,8 @@ struct TextVertexOutput
 
 struct Transform
 {
-    row_major float4x4 mvp;
     row_major float4x4 model;
+    row_major float4x4 mvp;
 }
 
 [[vk::binding(0)]] ConstantBuffer<Transform> gTransform;

@@ -1,17 +1,16 @@
-Server :: struct
+Lobby_Member :: struct
 {
-
-}
-
-Connection :: struct
-{
-    
+    name: string;
+    steamID: u64;
+    identity: SteamNetworkingIdentity;
 }
 
 Lobby :: struct
 {
-    isHost: bool;
+    isHost:  bool;
     lobbyID: u64;
+    host:    Lobby_Member;
+    members: [..]Lobby_Member;
 }
 
 g_CurrentLobby: Lobby;
@@ -34,7 +33,13 @@ shutdown_network :: ()
 {
     steam_shutdown();
 
-    g_CurrentLobby = .{};
+    lobby_reset(*g_CurrentLobby);
+}
+
+lobby_reset :: (lobby: *Lobby)
+{
+    array_free(lobby.members);
+    lobby.* = .{};
 }
 
 LOG_SECTION_NETWORK := Log_Section.{name = "Network"};
