@@ -228,6 +228,11 @@ get_asset_from_path :: ($T: Type, path: string) -> Asset_Ref(T) #expand
     return get_asset(T, HashAssetPath(path));
 }
 
+get_asset_ref_unresolved :: (asset: *$T) -> Asset_Ref(T) #expand
+{
+    return Asset_Ref(T).{id = asset.id};
+}
+
 get_asset :: ($T: Type, id: u64) -> Asset_Ref(T)
 {
     #insert #run -> string

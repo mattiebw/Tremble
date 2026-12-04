@@ -50,7 +50,7 @@ world_change_map :: (world: *World, map: Asset_Ref(MapAsset))
     if g_CurrentLobby.isHost
     {
         packet := create_packet(Map_Change_Packet);
-        packet.newMap = map;
+        packet.newMap = get_asset_ref_unresolved(map.asset);
         send_packet_to_lobby(*packet);
     }
     else if g_CurrentLobby.lobbyID != 0
