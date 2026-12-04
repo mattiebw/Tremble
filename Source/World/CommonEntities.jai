@@ -37,6 +37,8 @@ Player :: struct @Entity @Size:-8,0,-8,8,32,8
 
     camera:    Camera; @FGDIgnore
 
+    replicated = true;
+
     capsule:   b3Capsule =
     {
         center1 = .{0, 0.5, 0},
@@ -212,26 +214,6 @@ Player :: struct @Entity @Size:-8,0,-8,8,32,8
         array_free(player.materials);
     };
 }
-
-// CameraEntity :: struct @Entity
-// {
-//     using #as primEntity: PrimitiveEntity;
-// 
-//     camera: Camera;
-// 
-//     update = (e: *Entity, dt: float64)
-//     {
-//         using camEntity := cast(*CameraEntity) e;
-//         camEntity.camera.position = camEntity.transform.position;
-//         camEntity.camera.rotation = camEntity.transform.rotation;
-//     };
-// 
-//     // render = (e: *Entity, renderer: *Renderer)
-//     // {
-//     //     using camEntity := cast(*CameraEntity) e;
-//     //     renderer.camera = camEntity.camera;
-//     // };
-// }
 
 #scope_file
 

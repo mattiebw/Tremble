@@ -15,11 +15,25 @@ EXE_NAME           :: "Tremble";
 OUTPUT_DIR         :: "Build";
 INTERMEDIATE_DIR   :: "Build/Intermediates";
 
+Codegen_Entity_Replicated_Property :: struct
+{
+    name:   string;
+    id:     u32;
+    offset: s32;
+    size:   s32;
+}
+
+Codegen_Entity :: struct
+{
+    entityType:      *Code_Struct;
+    replicatedProps: [..]Codegen_Entity_Replicated_Property;
+}
+
 isDist := false;
 printCodegenDebug := false;
 codegenInfo: struct
 {
-    entityTypes:  [..]Code_Struct;
+    entityTypes:  [..]Codegen_Entity;
     assetTypes:   [..]Code_Struct;
     packetTypes:  [..]Code_Struct;
     assetLoaders: [..]Code_Procedure_Header;
@@ -235,6 +249,26 @@ has_note :: (notes: []*Code_Note, note: string) -> bool
     return false;
 }
 
+add_entity_replicated_props :: (structInfo: *Type_Info_Struct, entity: *Codegen_Entity)
+{
+    for structInfo.members
+    {
+        if it.type.type == .STRUCT && it.flags & .AS
+        {
+            add_entity_replicated_props(cast(*Type_Info_Struct)it.type, entity);
+        }
+        else if array_find(it.notes, "Replicated")
+        {
+            prop: Codegen_Entity_Replicated_Property;
+            prop.name   = it.name;
+            prop.id     = xx native_XXH32(it.name.data, xx it.name.count, 0);
+            prop.offset = xx it.offset_in_bytes;
+            prop.size   = xx it.type.runtime_size;
+            array_add(*entity.replicatedProps, prop);
+        }
+    }
+}
+
 handle_typechecked_message :: (msg: *Message_Typechecked)
 {
     for msg.structs
@@ -246,7 +280,10 @@ handle_typechecked_message :: (msg: *Message_Typechecked)
         {
             if printCodegenDebug
                 log("Found entity type: %", code_struct.defined_type.name);
-            array_add(*codegenInfo.entityTypes, code_struct);
+            entity: Codegen_Entity;
+            entity.entityType = code_struct;
+            add_entity_replicated_props(cast(*Type_Info_Struct)code_struct.defined_type, *entity);
+            array_add(*codegenInfo.entityTypes, entity);
         }
         else if array_find(code_struct.defined_type.notes, "Asset")
         {
@@ -304,8 +341,16 @@ do_codegen :: (w: Workspace, withTests: bool)
     append(*typesBuilder, "Entity_Types :: Type.[\n");
     append(*typesBuilder, "    void,\n");
     for codegenInfo.entityTypes
-        append(*typesBuilder, tprint("    %, \n", it.defined_type.name));
+        append(*typesBuilder, tprint("    %, \n", it.entityType.defined_type.name));
     append(*typesBuilder, "];\n");
+
+    for *ent: codegenInfo.entityTypes
+    {
+        append(*typesBuilder, tprint("%_Replicated_Properties :: Replicated_Property.[\n", ent.entityType.defined_type.name));
+        for ent.replicatedProps
+            append(*typesBuilder, tprint("    {name = \"%\", type = type_of(%.%), id = %, offset = %, size = %},\n", it.name, ent.entityType.defined_type.name, it.name, it.id, it.offset, it.size));
+        append(*typesBuilder, "];\n");
+    }
 
     append(*typesBuilder, "Asset_Types :: Type.[\n");
     for codegenInfo.assetTypes

@@ -79,9 +79,11 @@ Destroy_Function     :: #type (e: *Entity);
 // The base entity type.
 Entity :: struct @Entity @FGDIgnore
 {
-    id:        Entity_ID;        @FGDIgnore
-    kind:      Entity_Kind;      @FGDIgnore
-    world:     *World;           @FGDIgnore
+    id:         Entity_ID;     @FGDIgnore
+    kind:       Entity_Kind;   @FGDIgnore
+    world:      *World;        @FGDIgnore
+    replicated: bool = false;  @FGDIgnore
+    propHashes: [..]u32;       @FGDIgnore
 
     create:     Create_Function;      @FGDIgnore
     update:     Update_Function;      @FGDIgnore
@@ -123,6 +125,7 @@ PrimitiveEntity :: struct @Entity @FGDIgnore
     using #as entity: Entity;
 
     transform: Transform; @FGDIgnore // Ignored in FGD, as the transform is handled by the map processor.
+                          @Replicated
     tint: Vector4 = .{1, 1, 1, 1}; @"?Tint of the entity, in RGBA format. (0-1)"
 
     physics: Physics_Body; @FGDIgnore
@@ -195,6 +198,12 @@ init_entity :: ($Kind: Type, e: *Kind)
     e.kind = entity_kind_of(Kind);
     if e.create
         e.create(e);
+    repped := get_replicated_properties(e);
+    array_resize(*e.propHashes, repped.count);
+    for repped
+    {
+        e.propHashes[it_index] = HashProperty(e, it);
+    }
 }
 
 // The new entity functions will allocate and initialise a new entity of a given Type or Entity_Kind in the given Entity_Container, and return a pointer to it.
@@ -290,6 +299,20 @@ update_entities :: (container: *Entity_Container, dt: float64)
 
         str := builder_to_string(*builder);
         #if CODEGEN_DEBUG log("Generated update_entities: %", str);
+        return str;
+    };
+}
+
+net_update_entities :: (container: *Entity_Container)
+{
+    #insert #run -> string
+    {
+        builder: String_Builder;
+        for 1..Entity_Types.count-1
+            append(*builder, tprint("for *container.%_bucket\n  if it.replicated replicate_entity(it);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
+
+        str := builder_to_string(*builder);
+        #if CODEGEN_DEBUG log("Generated net_update_entities: %", str);
         return str;
     };
 }

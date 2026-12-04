@@ -179,6 +179,7 @@ tremble_log_error_box :: #bake_arguments log_to_bake(flags = Log_Flags.ERROR, us
 #load "Network/Network.jai";
 #load "Network/Steam.jai";
 #load "Network/Packets.jai";
+#load "Network/Replication.jai";
 
 #if WITH_TESTS || JAILS
 {

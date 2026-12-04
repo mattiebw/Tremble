@@ -5,6 +5,7 @@ World :: struct
 
     // Internal state stuff
     timeSinceLastPhysicsUpdate: float64;
+    timeSinceLastNetworkUpdate: float64;
 }
 
 world_init :: (world: *World) -> success: bool
@@ -18,6 +19,7 @@ world_init :: (world: *World) -> success: bool
 world_update :: (world: *World, dt: float64)
 {
     world.timeSinceLastPhysicsUpdate += dt;
+    world.timeSinceLastNetworkUpdate += dt;
 
     if world.timeSinceLastPhysicsUpdate >= PHYS_TIMESTEP
     {
@@ -26,7 +28,18 @@ world_update :: (world: *World, dt: float64)
         physics_update_entities(*world.entities, *world.physics, PHYS_TIMESTEP);
     }
 
+    if world.timeSinceLastNetworkUpdate >= NET_UPDATE_TIMESTEP
+    {
+        world.timeSinceLastNetworkUpdate -= NET_UPDATE_TIMESTEP;
+        world_net_update(world);
+    }
+
     update_entities(*world.entities, dt);
+}
+
+world_net_update :: (world: *World)
+{
+    net_update_entities(*world.entities);
 }
 
 world_render :: (world: *World, renderer: *Renderer)
@@ -72,5 +85,7 @@ world_open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
 
     return true;
 }
+
+NET_UPDATE_TIMESTEP :: 1.0 / 20.0;
 
 #scope_file
