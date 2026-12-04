@@ -21,6 +21,7 @@ codegenInfo: struct
 {
     entityTypes:  [..]Code_Struct;
     assetTypes:   [..]Code_Struct;
+    packetTypes:  [..]Code_Struct;
     assetLoaders: [..]Code_Procedure_Header;
     tests:        [..]Code_Procedure_Header;
     logSections:  [..]Code_Declaration;
@@ -253,6 +254,12 @@ handle_typechecked_message :: (msg: *Message_Typechecked)
                 log("Found asset type: %", code_struct.defined_type.name);
             array_add(*codegenInfo.assetTypes, code_struct);
         }
+        else if array_find(code_struct.defined_type.notes, "Packet")
+        {
+            if printCodegenDebug
+                log("Found packet type: %", code_struct.defined_type.name);
+            array_add(*codegenInfo.packetTypes, code_struct);
+        }
     }
 
     for msg.declarations
@@ -302,6 +309,11 @@ do_codegen :: (w: Workspace, withTests: bool)
 
     append(*typesBuilder, "Asset_Types :: Type.[\n");
     for codegenInfo.assetTypes
+        append(*typesBuilder, tprint("    %, \n", it.defined_type.name));
+    append(*typesBuilder, "];\n");
+
+    append(*typesBuilder, "Packet_Types :: Type.[\n");
+    for codegenInfo.packetTypes
         append(*typesBuilder, tprint("    %, \n", it.defined_type.name));
     append(*typesBuilder, "];\n");
 

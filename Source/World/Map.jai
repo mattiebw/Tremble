@@ -297,12 +297,7 @@ set_property_by_string :: (ptr: *void, type: *Type_Info, offset: s64, value: str
             log_core_error("Trying to set property of type struct \"%\", but we don't know how to set it", subStructInfo.name);
         case .ARRAY;
             arrayInfo := cast(*Type_Info_Array) type;
-            // old_count := array.count;
-            // if old_count == new_count return;
-            // array.data = cast(*T) realloc(array.data, new_count * size_of(T), array.count * size_of(T));
-            // array.count = new_count;
-            // #if initialize  init_range(array.data, old_count, new_count);
-
+            
             values := split(value, #char ";",, temp);
             // Process the values and set the array elements accordingly.
             if arrayInfo.array_type ==

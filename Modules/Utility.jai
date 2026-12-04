@@ -1,5 +1,8 @@
 ReadFromStr :: (data: *string, $TypeToRead: Type) -> *TypeToRead #expand
 {
+    if data.count < size_of(TypeToRead)
+        return null;
+
     out := (cast(*TypeToRead)data.data);
 
     data.data += size_of(TypeToRead);
@@ -40,6 +43,11 @@ read_length_prefixed_string_from_data_copy :: inline (data: *string) -> str: str
     size := ReadFromStr(data, s64);
     
     str := alloc_string(size.*);
+    if data.count < size.*
+    {
+        log("Failed to read length-prefixed string: data is too small to contain the string. There's only % bytes available, but % bytes are needed.", data.count, size.*);
+        return .{};
+    }
     memcpy(str.data, data.data, size.*);
 
     Advance(data, size.*);

@@ -102,6 +102,17 @@ init_game :: (using game: *Game) -> bool
     }
     open_map(*world, openingMap);
 
+    packet := create_packet(Map_Change_Packet);
+    packet.newMap = get_asset_from_path_unresolved(MapAsset, "Maps/TexturedTest");
+    builder: String_Builder;
+    serialise_packet(*builder, *packet);
+
+    str := builder_to_string(*builder);
+    success=, mapChange := deserialise_packet(*str, Map_Change_Packet);
+    assert(success);
+    assert(mapChange.type == .Map_Change_Packet);
+    assert(mapChange.newMap.asset == openingMap.asset);
+
     running = true;
 
     return true;

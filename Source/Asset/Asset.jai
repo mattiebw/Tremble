@@ -171,6 +171,23 @@ resolve_asset_ref :: (ref: *Asset_Ref($T)) -> success: bool
     return true;
 }
 
+resolve_asset_ref_of_type :: (ref: *Asset_Ref(Asset), type: Type) -> success: bool
+{
+    if ref.id == 0
+        return false;
+
+    asset := get_asset_of_runtime_type(type, ref.id);
+    if !asset
+    {
+        log_core_error("Failed to resolve asset reference for type % with id %", type, ref.id);
+        ref.asset = null;
+        return false;
+    }
+
+    ref.* = asset;
+    return true;
+}
+
 unload_assets :: ()
 {
     #insert #run -> string
@@ -199,6 +216,11 @@ HashAssetPathOr :: (path: string, fallback: string) -> u64 #expand
 HashAssetPath :: (path: string) -> u64 #expand
 {
     return ifx path.count == 0 then 0 else native_XXH64(path.data, xx path.count, ASSET_HASH_SEED);
+}
+
+get_asset_from_path_unresolved :: ($T: Type, path: string) -> Asset_Ref(T) #expand
+{
+    return Asset_Ref(T).{id = HashAssetPath(path)};
 }
 
 get_asset_from_path :: ($T: Type, path: string) -> Asset_Ref(T) #expand
