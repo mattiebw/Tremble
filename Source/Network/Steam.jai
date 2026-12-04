@@ -154,7 +154,6 @@ steam_update :: ()
 
         for 0..numMessages-1
         {
-            log("received message");
             message := messages[it];
             handle_message(message);
             SteamAPI_SteamNetworkingMessage_t_Release(message);
@@ -295,7 +294,21 @@ lobby_leave :: ()
 {
     CheckNetworkInitialised("leave lobby");
 
-    log_network("Leaving lobby with ID %.", g_CurrentLobby.lobbyID);
+    if g_CurrentLobby.lobbyID == 0
+    {
+        log_network_error_box("Failed to leave lobby: not currently in a lobby.");
+        return;
+    }
+
+    if g_CurrentLobby.isHost
+    {
+        log_network("Leaving lobby with ID % as host; all members will be disconnected.", g_CurrentLobby.lobbyID);
+        disbandPacket := create_packet(Lobby_Disband_Packet);
+        send_packet_to_lobby(*disbandPacket);
+    }
+    else
+        log_network("Leaving lobby with ID %.", g_CurrentLobby.lobbyID);
+    
     SteamAPI_ISteamMatchmaking_LeaveLobby(steamMatchmaking, g_CurrentLobby.lobbyID);
     g_CurrentLobby = .{};
 }

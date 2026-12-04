@@ -50,6 +50,19 @@ handle_map_change_packet :: (packet: *Map_Change_Packet)
     world_open_map(*g_Game.world, packet.newMap);
 }
 
+Lobby_Disband_Packet :: struct @Packet
+{
+    using #as base: Packet;
+}
+
+handle_lobby_disband_packet :: (packet: *Lobby_Disband_Packet)
+{
+    log_network("Received lobby disband packet.");
+    lobby_leave();
+    // mware(@todo @temp): Just load the opening map for now.
+    world_change_map(*g_Game.world, get_asset_from_path(MapAsset, "Maps/TexturedTest"));
+}
+
 send_message_to_steamid :: (steamID: u64, message: string, reliable: bool = true) -> bool
 {
     identity: SteamNetworkingIdentity;
@@ -89,7 +102,7 @@ send_packet_to_lobby :: (packet: *Packet, reliable: bool = true)
         if it.steamID == g_LocalSteamID
             continue;
 
-        log("sending packet of type % to lobby member % (%)", packet.type, it.name, it.steamID);
+        // log("sending packet of type % to lobby member % (%)", packet.type, it.name, it.steamID);
         send_packet(packet, *it.identity, reliable);
     }
 }
