@@ -316,6 +316,7 @@ set_property_by_string :: (ptr: *void, type: *Type_Info, offset: s64, value: str
                             values.count * arrayInfo.element_type.runtime_size, 
                             array.count * arrayInfo.element_type.runtime_size);
                         array.count = values.count;
+                        array.allocated = values.count;
                     }
 
                     for 0..values.count-1

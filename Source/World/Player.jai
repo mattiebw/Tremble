@@ -16,8 +16,6 @@ Player_Movement_Packet :: struct @Packet
 
 handle_player_movement_packet :: (packet: *Player_Movement_Packet)
 {
-    log("received player movement");
-
     player := get_entity_from_container(*g_Game.world.entities, packet.playerId);
     if !player || player.kind != .PlayerEntity
     {

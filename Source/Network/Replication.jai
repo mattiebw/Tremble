@@ -84,10 +84,11 @@ handle_replicate_properties_packet :: (packet: *Replicate_Properties_Packet)
         if entity == null
         {
             log_network_error("Received Replicate_Properties_Packet for entity % that doesn't exist", it.entityID);
-            return;
+            continue;
         }
+
         if entity.owner == g_LocalSteamID
-            return;
+            continue;
 
         apply_property_data(entity, it.properties);
     }
@@ -400,6 +401,7 @@ deserialise_type :: (out: *void, typeInfo: *Type_Info, data: *string) -> success
                     if count.* > array.count
                         memset((cast(*u8)array.data) + (array.count * elementTypeInfo.runtime_size), 0, (count.* - array.count) * elementTypeInfo.runtime_size);
                     array.count = count.*;
+                    array.allocated = count.*;
 
                     for 0..array.count - 1
                     {
