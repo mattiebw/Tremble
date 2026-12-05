@@ -396,7 +396,7 @@ destroy_entity :: (container: *Entity_Container, id: Entity_ID)
         for 1..Entity_Types.count-1
         {
             name := to_lower_copy(tprint("%", Entity_Types[it]));
-            append(*builder, tprint("case %;\n  e := bucket_array_find_pointer(*container.%_bucket, locator.locator);\n  if e.destroy\n    e.destroy(e);\n  bucket_array_remove(*container.%_bucket, locator.locator);\n  table_remove(*container.id_to_locator, id);\n", EntityNameHash(tprint("%", Entity_Types[it])), name, name));
+            append(*builder, tprint("case %;\n  e := bucket_array_find_pointer(*container.%_bucket, locator.locator);\n  array_free(e.propHashes);\nif e.destroy\n    e.destroy(e);\n  bucket_array_remove(*container.%_bucket, locator.locator);\n  table_remove(*container.id_to_locator, id);\n", EntityNameHash(tprint("%", Entity_Types[it])), name, name));
         }
         append(*builder, "case; return;\n}");
 
@@ -418,7 +418,7 @@ destroy_entity_container :: (container: *Entity_Container)
         for 1..Entity_Types.count-1
         {
             name := to_lower_copy(tprint("%", Entity_Types[it]));
-            append(*builder, tprint("for *container.%_bucket\n{\n  if it.destroy\n    it.destroy(it);\n}\nbucket_array_reset(*container.%_bucket);\n", name, name));
+            append(*builder, tprint("for *container.%_bucket\n{\n  array_free(it.propHashes);\n  if it.destroy\n    it.destroy(it);\n}\nbucket_array_reset(*container.%_bucket);\n", name, name));
         }
 
         str := builder_to_string(*builder);

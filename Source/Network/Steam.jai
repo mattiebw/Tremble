@@ -326,7 +326,7 @@ lobby_leave :: ()
         log_network("Leaving lobby with ID %.", g_CurrentLobby.lobbyID);
     
     SteamAPI_ISteamMatchmaking_LeaveLobby(steamMatchmaking, g_CurrentLobby.lobbyID);
-    g_CurrentLobby = .{};
+    lobby_reset(*g_CurrentLobby);
 }
 
 steam_id_to_lobby_member :: (steamID: u64) -> Lobby_Member
