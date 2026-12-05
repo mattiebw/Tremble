@@ -124,6 +124,17 @@ send_packet_to_steamid :: (packet: *Packet, steamID: u64, reliable: bool = true)
     return send_packet(packet, *identity, reliable);
 }
 
+send_packet_to_host :: (packet: *Packet, reliable: bool = true) -> bool
+{
+    if g_CurrentLobby.isHost
+    {
+        log_network_error("Cannot send packet to host: we are the host.");
+        return false;
+    }
+
+    return send_packet_to_steamid(packet, g_CurrentLobby.host.steamID, reliable);
+}
+
 send_packet_to_lobby :: (packet: *Packet, except: u64 = 0, reliable: bool = true)
 {
     if !g_CurrentLobby.isHost

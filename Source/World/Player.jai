@@ -3,6 +3,41 @@ PlayerStartEntity :: struct @Entity @Size:-8,0,-8,8,32,8
     using #as primEntity: PrimitiveEntity; @FGDIgnore
 }
 
+Player_Movement_Packet :: struct @Packet
+{
+    using #as base: Packet;
+
+    playerId: Entity_ID;
+    position: Vector3;
+    rotation: Vector3;
+    velocity: Vector3;
+    grounded: bool;
+}
+
+handle_player_movement_packet :: (packet: *Player_Movement_Packet)
+{
+    log("received player movement");
+
+    player := get_entity_from_container(*g_Game.world.entities, packet.playerId);
+    if !player || player.kind != .PlayerEntity
+    {
+        log_core_error("Received Player_Movement_Packet for invalid player entity ID %.", packet.playerId);
+        return;
+    }
+
+    p := cast(*PlayerEntity) player;
+    // mware(@todo): At least verify that the packet is coming from the player that owns this entity...
+    p.transform.position = packet.position;
+    p.camera.rotation = packet.rotation;
+    p.velocity = packet.velocity;
+    p.grounded = packet.grounded;
+}
+
+free_player_movement_packet :: (packet: *Player_Movement_Packet)
+{
+    // Nothing to free for this packet type.
+}
+
 PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
 {
     using #as primEntity: PrimitiveEntity; @FGDIgnore
@@ -18,6 +53,7 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
         radius = 0.5,
     };                                          @FGDIgnore
     member:       Lobby_Member;                 @Replicated @FGDIgnore
+    netUpdateIn:  float64 = 0.0;                @FGDIgnore // Time until the next network update is sent for this player.
     local:        bool = false;                 @FGDIgnore
     grounded:     bool = false;                 @FGDIgnore
     velocity:     Vector3 = .{0, 0, 0};         @FGDIgnore
@@ -215,6 +251,19 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
             velocity.y = 0;
         if ceiling && velocity.y > 0
             velocity.y = 0;
+
+        netUpdateIn -= dt;
+        if !g_CurrentLobby.isHost && g_CurrentLobby.lobbyID != 0 && netUpdateIn <= 0.0
+        {
+            packet := create_packet(Player_Movement_Packet);
+            packet.playerId = player.id;
+            packet.position = transform.position;
+            packet.rotation = camera.rotation;
+            packet.velocity = velocity;
+            packet.grounded = grounded;
+            send_packet_to_host(*packet, reliable = false);
+            netUpdateIn = NET_UPDATE_TIMESTEP;
+        }
 
         // Update the camera position to be at the eyeline
         camera.position = transform.position + eyeline;
