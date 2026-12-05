@@ -43,6 +43,13 @@ MSDF_Info :: struct
     glyphs: [..]MSDF_Glyph;
 }
 
+MSDF_File :: struct
+{
+    magic: u32 = 0x4653444D; // "MSDF"
+    numGlyphs: u32;
+    info: MSDF_Info;
+}
+
 FontAsset :: struct @Asset
 {
     using #as asset: Asset;
@@ -57,6 +64,50 @@ Text_Vertex :: struct
     position: Vector3;
     color:    Vector4;
     uv:       Vector2;
+}
+
+FONT_EXTENSION :: "tfnt";
+
+serialise_font_file :: (builder: *String_Builder, file: *MSDF_File)
+{
+    append(builder, xx *file.magic,        size_of(u32));
+    append(builder, xx *file.numGlyphs,    size_of(u32));
+    append(builder, xx *file.info.atlas,   size_of(MSDF_Atlas));
+    append(builder, xx *file.info.metrics, size_of(MSDF_Metrics));
+
+    for *file.info.glyphs
+        append(builder, xx it, size_of(MSDF_Glyph));
+}
+
+deserialise_font_file :: (data: *string, info: *MSDF_Info) -> success: bool, error: string
+{
+    magic := ReadFromStr(data, u32);
+    if data.count < size_of(u32)
+        return false, "Font file is too small to contain magic number.";
+    if magic.* != 0x4653444D
+        return false, tprint("Invalid font file magic number: wanted %, found %", 0x4653444D, magic.*);
+
+    if data.count < size_of(u32)
+        return false, "Font file is too small to contain number of glyphs.";
+    numGlyphs := ReadFromStr(data, u32);
+    array_resize(*info.glyphs, numGlyphs.*);
+
+    if data.count < size_of(MSDF_Atlas)
+        return false, "Font file is too small to contain MSDF_Atlas.";
+    info.atlas = ReadFromStr(data, MSDF_Atlas).*;
+
+    if data.count < size_of(MSDF_Metrics)
+        return false, "Font file is too small to contain MSDF_Metrics.";
+    info.metrics = ReadFromStr(data, MSDF_Metrics).*;
+
+    for 0..numGlyphs.* - 1
+    {
+        if data.count < size_of(MSDF_Glyph)
+            return false, tprint("Font file is too small to contain MSDF_Glyph %.", it);
+        info.glyphs[it] = ReadFromStr(data, MSDF_Glyph).*;
+    }
+
+    return true, "";
 }
 
 unload_font_asset :: (font: *FontAsset)
