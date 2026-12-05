@@ -75,7 +75,6 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
 
         if key_is_pressed_this_frame(.M)
         {
-            log_core("Spawning a monkey.");
             origin := player.camera.position;
             end    := origin + euler_forward(player.camera.rotation) * 1000.0;
             filter := b3DefaultQueryFilter();
@@ -111,8 +110,9 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
 
             if ctx.hit.hit
             {
+                log_core("Spawning a monkey.");
                 monkey := new_entity_in_container(*player.world.entities, PropEntity);
-                monkey.primEntity.transform.position = b3Vec3_to_vec3(ctx.hit.point);
+                monkey.primEntity.transform.position = b3Vec3_to_vec3(ctx.hit.point) + (b3Vec3_to_vec3(ctx.hit.normal) * 2);
                 monkey.model = get_asset_from_path(ModelAsset, "Models/Suzanne");
                 array_add(*monkey.materials, get_asset_from_path(MaterialAsset, "Materials/Suzanne"));
                 array_add(*monkey.materials, get_asset_from_path(MaterialAsset, "Materials/SuzanneEyes"));
