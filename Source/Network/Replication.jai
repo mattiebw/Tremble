@@ -45,33 +45,46 @@ free_add_entity_packet :: (packet: *Add_Entity_Packet)
     array_free(packet.initialProperties);
 }
 
+Replicate_Properties_Entry :: struct
+{
+    entityID:   Entity_ID;
+    properties: [..]Replicated_Property_Data;
+};
+
 Replicate_Properties_Packet :: struct @Packet
 {
     using #as packet: Packet;
 
-    entityID:   Entity_ID;
-    properties: [..]Replicated_Property_Data;
+    entities: [..]Replicate_Properties_Entry;
 }
 
 handle_replicate_properties_packet :: (packet: *Replicate_Properties_Packet)
 {
-    entity := get_entity_from_container(*g_Game.world.entities, packet.entityID);
-    if entity == null
+    for packet.entities
     {
-        log_network_error("Received Replicate_Properties_Packet for entity % that doesn't exist", packet.entityID);
-        return;
-    }
+        entity := get_entity_from_container(*g_Game.world.entities, it.entityID);
+        if entity == null
+        {
+            log_network_error("Received Replicate_Properties_Packet for entity % that doesn't exist", it.entityID);
+            return;
+        }
 
-    apply_property_data(entity, packet.properties);
+        apply_property_data(entity, it.properties);
+    }
 
     free_replicate_properties_packet(packet);
 }
 
+// mware(@todo @perf): We should use an arena allocator - or some other specialised allocator - for these packets.
 free_replicate_properties_packet :: (packet: *Replicate_Properties_Packet)
 {
-    for packet.properties
-        free(it.data);
-    array_free(packet.properties);
+    for packet.entities
+    {
+        for it.properties
+            free(it.data);
+        array_free(it.properties);
+    }
+    array_free(packet.entities);
 }
 
 get_replicated_properties :: (entity: *Entity) -> []Replicated_Property
@@ -145,22 +158,20 @@ get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Pro
     return true;
 }
 
-replicate_entity :: (entity: *Entity) -> success: bool
+replicate_entity :: (entity: *Entity, packet: *Replicate_Properties_Packet) -> success: bool
 {
     if !entity.replicated
         return false;
     
-    packet := create_packet(Replicate_Properties_Packet);
-    packet.entityID = entity.id;
-    defer free_replicate_properties_packet(*packet);
+    entityEntry: Replicate_Properties_Entry;
+    entityEntry.entityID = entity.id;
 
-    if !get_replication_data_for_entity(entity, *packet.properties, true)
+    if !get_replication_data_for_entity(entity, *entityEntry.properties, true)
         return false;
 
-    // Only bother serialising and sending the packet if we actually have properties to replicate.
-    if packet.properties.count > 0
-        send_packet_to_lobby(*packet);
-    
+    if entityEntry.properties.count > 0
+        array_add(*packet.entities, entityEntry);
+
     return true;
 }
 
@@ -366,7 +377,11 @@ deserialise_type :: (out: *void, typeInfo: *Type_Info, data: *string) -> success
 
                     array := cast(*Resizable_Array) out;
                     array.data = realloc(array.data, elementTypeInfo.runtime_size * count.*, elementTypeInfo.runtime_size * array.count);
+                    // zero the new elements.
+                    if count.* > array.count
+                        memset((cast(*u8)array.data) + (array.count * elementTypeInfo.runtime_size), 0, (count.* - array.count) * elementTypeInfo.runtime_size);
                     array.count = count.*;
+
                     for 0..array.count - 1
                     {
                         success := deserialise_type((cast(*u8)array.data) + (it * elementTypeInfo.runtime_size), elementTypeInfo, data);

@@ -339,16 +339,23 @@ update_entities :: (container: *Entity_Container, dt: float64)
 
 net_update_entities :: (container: *Entity_Container)
 {
+    packet := create_packet(Replicate_Properties_Packet);
+    defer free_replicate_properties_packet(*packet);
+
     #insert #run -> string
     {
         builder: String_Builder;
         for 1..Entity_Types.count-1
-            append(*builder, tprint("for *container.%_bucket\n  if it.replicated replicate_entity(it);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
+            append(*builder, tprint("for *container.%_bucket\n  if it.replicated replicate_entity(it, *packet);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
 
         str := builder_to_string(*builder);
         #if CODEGEN_DEBUG log("Generated net_update_entities: %", str);
         return str;
     };
+
+    // Only bother serialising and sending the packet if we actually have entities to replicate.
+    if packet.entities.count > 0
+        send_packet_to_lobby(*packet);
 }
 
 physics_update_entities :: (container: *Entity_Container, physics: *Physics_State, dt: float64)
