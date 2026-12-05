@@ -315,6 +315,39 @@ find_param :: (ti: *Type_Info_Struct, name: string, $T: Type) -> *T {
     return null;
 }
 
+type_is_valid_for_direct_replication :: (type: *Type_Info) -> bool
+{
+    if type.type ==
+    {
+        case .BOOL;    #through;
+        case .ENUM;    #through;
+        case .INTEGER; #through;
+        case .FLOAT;   return true;
+
+        case .VARIANT;
+            variantInfo: *Type_Info_Variant = xx type;
+            return type_is_valid_for_direct_replication(variantInfo.variant_of);
+        
+        case .STRUCT;
+            structInfo: *Type_Info_Struct = xx type;
+            for structInfo.members
+            {
+                if it.flags & .CONSTANT continue;
+                if !type_is_valid_for_direct_replication(it.type)
+                    return false;
+            }
+            return true;
+
+        case .ARRAY;
+            arrayInfo: *Type_Info_Array = xx type;
+            if arrayInfo.array_type != .FIXED
+                return false;
+            return type_is_valid_for_direct_replication(arrayInfo.element_type);
+    }
+
+    return false;
+}
+
 #scope_file
 
 #import "Basic";

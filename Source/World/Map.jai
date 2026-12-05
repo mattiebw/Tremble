@@ -17,7 +17,8 @@ Map_File_Header :: struct
 
 Map_Entity_Header :: struct
 {
-    kind: u32;
+    kind:          u32;
+    id:            u64;
     propertyCount: u32;
 }
 
@@ -34,7 +35,8 @@ Map_Entity_Property :: struct
 
 Map_Entity :: struct
 {
-    kind: Entity_Kind;
+    kind:       Entity_Kind;
+    id:         u64;
     properties: [..]Map_Entity_Property;
 }
 
@@ -170,6 +172,7 @@ load_map_asset :: (using map: *MapAsset, path: string) -> success: bool, error: 
 
         entityHeader := ReadFromStr(*data, Map_Entity_Header);
         it.kind = cast(Entity_Kind) entityHeader.kind;
+        it.id   = entityHeader.id;
 
         array_resize(*it.properties, entityHeader.propertyCount);
         for *it.properties
@@ -198,7 +201,7 @@ write_map_asset :: (using map: *MapAsset, path: string) -> success: bool, error:
 
     for *map.entities
     {
-        entityHeader := Map_Entity_Header.{kind = xx it.kind, propertyCount = xx it.properties.count};
+        entityHeader := Map_Entity_Header.{kind = xx it.kind, id = it.id, propertyCount = xx it.properties.count};
         append(*builder, xx *entityHeader, size_of(Map_Entity_Header));
 
         for it.properties
@@ -391,7 +394,9 @@ open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
         if it.kind == #run EntityNameHash("worldspawn")
             continue;
 
-        ent := new_entity_in_container_by_kind(*world.entities, it.kind);
+        log("Creating entity of kind '%' with ID % from map", it.kind, it.id);
+        ent := new_entity_in_container_by_kind(*world.entities, it.kind, it.id);
+        ent.fromMap = true;
         ent.world = world;
         if !ent
         {

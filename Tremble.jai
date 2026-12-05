@@ -17,10 +17,11 @@ INTERMEDIATE_DIR   :: "Build/Intermediates";
 
 Codegen_Entity_Replicated_Property :: struct
 {
-    name:   string;
-    id:     u32;
-    offset: s32;
-    size:   s32;
+    name:      string;
+    id:        u32;
+    offset:    s32;
+    size:      s32;
+    canMemcpy: bool;
 }
 
 Codegen_Entity :: struct
@@ -260,10 +261,11 @@ add_entity_replicated_props :: (structInfo: *Type_Info_Struct, entity: *Codegen_
         else if array_find(it.notes, "Replicated")
         {
             prop: Codegen_Entity_Replicated_Property;
-            prop.name   = it.name;
-            prop.id     = xx native_XXH32(it.name.data, xx it.name.count, 0);
-            prop.offset = xx it.offset_in_bytes;
-            prop.size   = xx it.type.runtime_size;
+            prop.name      = it.name;
+            prop.id        = xx native_XXH32(it.name.data, xx it.name.count, 0);
+            prop.offset    = xx it.offset_in_bytes;
+            prop.size      = xx it.type.runtime_size;
+            prop.canMemcpy = type_is_valid_for_direct_replication(it.type);
             array_add(*entity.replicatedProps, prop);
         }
     }
@@ -348,7 +350,7 @@ do_codegen :: (w: Workspace, withTests: bool)
     {
         append(*typesBuilder, tprint("%_Replicated_Properties :: Replicated_Property.[\n", ent.entityType.defined_type.name));
         for ent.replicatedProps
-            append(*typesBuilder, tprint("    {name = \"%\", type = type_of(%.%), id = %, offset = %, size = %},\n", it.name, ent.entityType.defined_type.name, it.name, it.id, it.offset, it.size));
+            append(*typesBuilder, tprint("    {name = \"%\", type = type_of(%.%), id = %, offset = %, size = %, canMemcpy = %},\n", it.name, ent.entityType.defined_type.name, it.name, it.id, it.offset, it.size, it.canMemcpy));
         append(*typesBuilder, "];\n");
     }
 
@@ -412,4 +414,5 @@ do_codegen :: (w: Workspace, withTests: bool)
 #import "Print_Color";
 #import "slang-jai";
 #import "String";
+#import "Utility";
 #import "xxHash";

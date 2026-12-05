@@ -83,6 +83,7 @@ Entity :: struct @Entity @FGDIgnore
     kind:       Entity_Kind;   @FGDIgnore
     world:      *World;        @FGDIgnore
     replicated: bool = false;  @FGDIgnore
+    fromMap:    bool = false;  @FGDIgnore // If true, the entity was created from loading a map, meaning we don't need to replicate its creation.
     propHashes: [..]u32;       @FGDIgnore
 
     create:     Create_Function;      @FGDIgnore
@@ -192,9 +193,9 @@ generate_entity_id :: () -> Entity_ID
 }
 
 // Initialise an existing entity pointer with a new ID and its kind.
-init_entity :: ($Kind: Type, e: *Kind)
+init_entity :: ($Kind: Type, e: *Kind, id: u64 = 0)
 {
-    e.id = generate_entity_id();
+    e.id = ifx id == 0 then generate_entity_id() else xx id;
     e.kind = entity_kind_of(Kind);
     if e.create
         e.create(e);
@@ -215,7 +216,7 @@ gen_new_entity_function :: (callback: #type (e: Type) -> string) -> string
     TEMPLATE :: #string END
         case %;
             e, locator := find_and_occupy_empty_slot(*container.%_bucket);
-            init_entity(%, e);
+            init_entity(%, e, id);
             table_add(*container.id_to_locator, e.id, .{kind = e.kind, locator = locator});
             return xx e;
     END
@@ -231,12 +232,12 @@ gen_new_entity_function :: (callback: #type (e: Type) -> string) -> string
     return str;
 }
 
-new_entity_in_container :: (container: *Entity_Container, $kind: Type) -> *kind
+new_entity_in_container :: (container: *Entity_Container, $kind: Type, id: u64 = 0) -> *kind
 {
     #insert #run gen_new_entity_function((e: Type) -> string { return tprint("%", e); });
 }
 
-new_entity_in_container_by_kind :: (container: *Entity_Container, kind: Entity_Kind) -> *Entity
+new_entity_in_container_by_kind :: (container: *Entity_Container, kind: Entity_Kind, id: u64 = 0) -> *Entity
 {
     #insert #run gen_new_entity_function((e: Type) -> string { return tprint("%", EntityNameHash(tprint("%", e))); });
 }

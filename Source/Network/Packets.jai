@@ -110,7 +110,13 @@ send_packet_to_lobby :: (packet: *Packet, reliable: bool = true)
 send_packet :: (packet: *Packet, recipient: *SteamNetworkingIdentity, reliable: bool = true) -> bool
 {
     builder: String_Builder;
-    serialise_packet(*builder, packet);
+    success := serialise_packet(*builder, packet);
+    if !success
+    {
+        log_network_error("Failed to serialise packet of type % for sending.", packet.type);
+        reset(*builder);
+        return false;
+    }
     payload := builder_to_string(*builder);
     
     return send_message(recipient, payload, reliable);
@@ -175,7 +181,7 @@ deserialise_packet :: (data: *string, $PacketType: Type) -> success: bool, packe
     packet: PacketType;
 
     structType := cast(*Type_Info_Struct) PacketType;
-    if !deserialise_struct(data, *packet, structType)
+    if !deserialise_type(*packet, structType, data)
         return false, .{};
 
     if PacketType != packet_type_to_type(packet.type)
@@ -185,149 +191,6 @@ deserialise_packet :: (data: *string, $PacketType: Type) -> success: bool, packe
     }
 
     return true, packet;
-}
-
-deserialise_struct :: (data: *string, out: *void, structType: *Type_Info_Struct) -> success: bool
-{
-    for structType.members
-    {
-        // log("deserializing member % of type %", it.name, it.type.type);
-
-        if it.type.type ==
-        {
-            case .BOOL;    #through;
-            case .ENUM;    #through;
-            case .INTEGER; #through;
-            case .FLOAT;
-                if data.count < it.type.runtime_size
-                {
-                    log_network_error("Failed to deserialise struct: data is too small to contain member % of type %. There's only % bytes available, but % bytes are needed.", 
-                        it.name, it.type.type, data.count, it.type.runtime_size);
-                    return false;
-                }
-
-                memcpy(cast(*void) (out + it.offset_in_bytes), data.data, it.type.runtime_size);
-                Advance(data, it.type.runtime_size);
-
-            case .STRING;
-                if data.count < size_of(s64)
-                {
-                    log_network_error("Failed to deserialise struct: data is too small to contain length of string member %.", it.name);
-                    return false;
-                }
-
-                str := read_length_prefixed_string_from_data_copy(data);
-                (cast(*string) (out + it.offset_in_bytes)).* = str;
-
-            case .ARRAY;
-                arrayType := cast(*Type_Info_Array) it.type;
-                memberType := arrayType.element_type;
-                if memberType != xx u8
-                {
-                    log_network_error("Failed to deserialise struct: member % of type % is an array of unsupported type %. Only arrays of u8 are supported.", it.name, it.type.type, memberType);
-                    return false;
-                }
-
-                if data.count < size_of(s64)
-                {
-                    log_network_error("Failed to deserialise struct: data is too small to contain length of array member %.", it.name);
-                    return false;
-                }
-
-                arraySize := ReadFromStr(data, s64);
-                if data.count < arraySize.*
-                {
-                    log_network_error("Failed to deserialise struct: data is too small to contain array member % of type %. There's only % bytes available, but % bytes are needed.", 
-                        it.name, it.type.type, data.count, arraySize.*);
-                    return false;
-                }
-
-                array: Resizable_Array;
-                array.data = alloc(arraySize.*);
-                memcpy(array.data, data.data, arraySize.*);
-                (cast(*Resizable_Array) (out + it.offset_in_bytes)).* = array;
-
-            case .STRUCT;
-                memberStructType := cast(*Type_Info_Struct) it.type;
-
-                // Some special cases.
-                if memberStructType.name ==
-                {
-                    case "Asset_Ref";
-                        assetType := find_param(memberStructType, "Asset_Type", Type);
-                        assetRef := (cast(*Asset_Ref(Asset)) (out + it.offset_in_bytes));
-                        assetRef.* = get_asset_of_runtime_type(assetType.*, (cast(*u64) data.data).*);
-                        Advance(data, it.type.runtime_size);
-                        continue;
-                }
-
-                success := deserialise_struct(data, (cast(*void) (out + it.offset_in_bytes)), memberStructType);
-                if !success
-                    return false;
-
-            case;
-                log_network_error("Failed to deserialise struct: member % of type % is not a supported type for packet serialisation.", it.name, it.type.type);
-                return false;
-        }
-    }
-
-    return true;
-}
-
-serialise_struct :: (builder: *String_Builder, data: *void, type: *Type_Info_Struct) -> bool
-{
-    for type.members
-    {
-        // log("serializing member % of type %", it.name, it.type.type);
-        if it.type.type ==
-        {
-            // These types are ones that can be directly copied into the packet data.
-            case .BOOL;    #through;
-            case .ENUM;    #through;
-            case .INTEGER; #through;
-            case .FLOAT;
-                append(builder, cast(*void) (data + it.offset_in_bytes), it.type.runtime_size);
-
-            // String needs some special handling (length prefixing)
-            case .STRING;
-                write_length_prefixed_string_to_builder(builder, (cast(*string) (data + it.offset_in_bytes)).*);
-
-            case .ARRAY;
-                arrayType := cast(*Type_Info_Array) it.type;
-                memberType := arrayType.element_type;
-                if memberType != xx u8
-                {
-                    log_network_error("Failed to serialise struct: member % of type % is an array of unsupported type %. Only arrays of u8 are supported.", it.name, it.type.type, memberType);
-                    return false;
-                }
-
-                array := (cast(*Resizable_Array) (data + it.offset_in_bytes)).*;
-                write_length_prefixed_string_to_builder(builder, string.{data = array.data, count = array.count * memberType.runtime_size});
-
-            case .STRUCT;
-                memberStructType := cast(*Type_Info_Struct) it.type;
-
-                // Some special cases.
-                if memberStructType.name ==
-                {
-                    case "Asset_Ref";
-                        // mware(@todo @robustness): We assume Asset_Refs are u64 ids, not pointers.
-                        // We should probably make Asset_Ref a tagged union, so we can tell what it is, 
-                        // and resolve the pointer back to an asset id if it is a pointer.
-                        append(builder, cast(*void) (data + it.offset_in_bytes), it.type.runtime_size);
-                        continue;
-                }
-
-                if !serialise_struct(builder, (cast(*void) (data + it.offset_in_bytes)), memberStructType)
-                    return false;
-
-            case;
-                log_network_error("Failed to serialise struct: member % of type % is not a supported type for packet serialisation.", it.name, it.type.type);
-                return false;
-        }
-    }
-
-    return true;
 }
 
 serialise_packet :: (builder: *String_Builder, packet: *Packet) -> bool
@@ -347,7 +210,7 @@ serialise_packet :: (builder: *String_Builder, packet: *Packet) -> bool
     }
 
     structType := cast(*Type_Info_Struct) typeInfo;
-    return serialise_struct(builder, packet, structType);
+    return serialise_type(builder, structType, packet);
 }
 
 create_packet :: ($PacketType: Type) -> packet: PacketType

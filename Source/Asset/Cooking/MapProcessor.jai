@@ -137,6 +137,7 @@ map_processor_cook :: (state: *void, info: *Asset_Cook_Info) -> success: bool
     for *file.entities
     {
         entity := array_add(*asset.entities);
+        entity.id = xx generate_entity_id(); // Assign a unique ID to the entity - we want this to be consistent across clients, so it's part of the map.
         found, classname := map_entity_get_property(it.properties, "classname");
         if !found
             entity.kind = 0; //Entity_Kind.Invalid;
