@@ -14,11 +14,14 @@ Lobby :: struct
 }
 
 g_CurrentLobby: Lobby;
+g_LocalMember:  Lobby_Member;
 
 init_network :: () -> bool
 {
     if !steam_init()
         return false;
+
+    g_LocalMember = steam_id_to_lobby_member(g_LocalSteamID);
 
     log_network("Network initialized successfully.");
     return true;

@@ -112,22 +112,7 @@ steam_update :: ()
 
             case LobbyEnter_t.k_iCallback;
                 enter := cast(*LobbyEnter_t) msg.m_pubParam;
-
-                if enter.m_EChatRoomEnterResponse != xx EChatRoomEnterResponse.EChatRoomEnterResponseSuccess
-                {
-                    log_network_error_box("Failed to join lobby with ID %: %", enter.m_ulSteamIDLobby, enter.m_EChatRoomEnterResponse);
-                    continue;
-                }
-
-                owner := SteamAPI_ISteamMatchmaking_GetLobbyOwner(steamMatchmaking, enter.m_ulSteamIDLobby);
-                g_CurrentLobby.host    = steam_id_to_lobby_member(owner);
-                g_CurrentLobby.isHost  = g_CurrentLobby.host.steamID == g_LocalSteamID;
-                g_CurrentLobby.lobbyID = enter.m_ulSteamIDLobby;
-
-                name       := SteamAPI_ISteamMatchmaking_GetLobbyData(steamMatchmaking, g_CurrentLobby.lobbyID, "name");
-                players    := SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(steamMatchmaking, g_CurrentLobby.lobbyID);
-                maxPlayers := SteamAPI_ISteamMatchmaking_GetLobbyMemberLimit(steamMatchmaking, g_CurrentLobby.lobbyID);
-                log_network("Joined lobby \"%\", players %/%.", to_string(name), players, maxPlayers);
+                handle_lobby_enter(enter);
                 
             case SteamRelayNetworkStatus_t.k_iCallback;
                 status := cast(*SteamRelayNetworkStatus_t) msg.m_pubParam;
@@ -191,6 +176,37 @@ handle_lobby_chat_update :: (update: *LobbyChatUpdate_t)
                     break;
                 }
             }
+    }
+}
+
+handle_lobby_enter :: (enter: *LobbyEnter_t)
+{
+    if enter.m_EChatRoomEnterResponse != xx EChatRoomEnterResponse.EChatRoomEnterResponseSuccess
+    {
+        log_network_error_box("Failed to join lobby with ID %: %", enter.m_ulSteamIDLobby, enter.m_EChatRoomEnterResponse);
+        return;
+    }
+
+    lobby_reset(*g_CurrentLobby);
+
+    owner := SteamAPI_ISteamMatchmaking_GetLobbyOwner(steamMatchmaking, enter.m_ulSteamIDLobby);
+    g_CurrentLobby.host    = steam_id_to_lobby_member(owner);
+    g_CurrentLobby.isHost  = g_CurrentLobby.host.steamID == g_LocalSteamID;
+    g_CurrentLobby.lobbyID = enter.m_ulSteamIDLobby;
+
+    name       := SteamAPI_ISteamMatchmaking_GetLobbyData(steamMatchmaking, g_CurrentLobby.lobbyID, "name");
+    players    := SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(steamMatchmaking, g_CurrentLobby.lobbyID);
+    maxPlayers := SteamAPI_ISteamMatchmaking_GetLobbyMemberLimit(steamMatchmaking, g_CurrentLobby.lobbyID);
+    log_network("Joined lobby \"%\", players %/%.", to_string(name), players, maxPlayers);
+
+    for 0..players-1
+    {
+        memberID := SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex(steamMatchmaking, g_CurrentLobby.lobbyID, it);
+        if memberID == 0
+            continue;
+
+        member := steam_id_to_lobby_member(memberID);
+        array_add(*g_CurrentLobby.members, member);
     }
 }
 

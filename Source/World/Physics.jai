@@ -80,6 +80,14 @@ b3Vec3_mul :: inline (a: b3Vec3, b: float32) -> c: b3Vec3
     return .{a.x * b, a.y * b, a.z * b};
 }
 
+// c_call for convenience in b3d callback functions
+operator == :: (a: b3BodyId, b: b3BodyId) -> bool #c_call 
+{
+    return a.index1     == b.index1
+        && a.world0     == b.world0
+        && a.generation == b.generation;
+}
+
 PHYS_SUBSTEPS: s32 : 4;
 PHYS_TIMESTEP: float64 : 1.0 / 60.0;
 

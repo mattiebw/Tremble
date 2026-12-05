@@ -71,6 +71,7 @@ world_change_map :: (world: *World, map: Asset_Ref(MapAsset))
         lobby_leave();
 
     world_open_map(world, map);
+    spawn_players(world);
 }
 
 world_open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
@@ -85,6 +86,21 @@ world_open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
     open_map(world, map);
 
     return true;
+}
+
+world_add_entity :: (world: *World, entity: *Entity)
+{
+    entity.world = world;
+    if g_CurrentLobby.isHost && entity.replicated && !entity.fromMap
+    {
+        packet := create_packet(Add_Entity_Packet);
+        defer free_add_entity_packet(*packet);
+        packet.kind     = entity.kind;
+        packet.entityID = entity.id;
+        props := get_replicated_properties(entity);
+        get_replication_data_for_entity(entity, *packet.initialProperties, false);
+        send_packet_to_lobby(*packet);
+    }
 }
 
 NET_UPDATE_TIMESTEP :: 1.0 / 20.0;

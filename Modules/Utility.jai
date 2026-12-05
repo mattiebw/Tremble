@@ -330,6 +330,14 @@ type_is_valid_for_direct_replication :: (type: *Type_Info) -> bool
         
         case .STRUCT;
             structInfo: *Type_Info_Struct = xx type;
+
+            // mware(@hack @todo): Asset_Ref is technically POD, but we serialise it differently, so we don't 
+            // allow it to be directly replicated.
+            // We should have a better way for defining custom serialisation for types, at which point, we could
+            // check if a custom serialisation function exists for this type, and if so, return false.
+            if structInfo.name == "Asset_Ref"
+                return false;
+
             for structInfo.members
             {
                 if it.flags & .CONSTANT continue;

@@ -19,7 +19,7 @@ Add_Entity_Packet :: struct @Packet
     using #as packet: Packet;
 
     kind:              Entity_Kind;
-    entityID:          u32;
+    entityID:          Entity_ID;
     initialProperties: [..]Replicated_Property_Data;
 }
 
@@ -31,6 +31,7 @@ handle_add_entity_packet :: (packet: *Add_Entity_Packet)
         log_network_error("Received Add_Entity_Packet for entity % of kind % that couldn't be created", packet.entityID, packet.kind);
         return;
     }
+    world_add_entity(*g_Game.world, entity);
 
     apply_property_data(entity, packet.initialProperties);
 
@@ -98,56 +99,116 @@ HashProperty :: (entity: *Entity, prop: Replicated_Property) -> hash: u32
     return native_XXH32(cast(*u8)entity + prop.offset, xx prop.size, 0);
 }
 
+get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Property_Data, $OnlyChanged: bool) -> bool
+{
+    replicatedProps := get_replicated_properties(entity);
+
+    for replicatedProps
+    {
+        #if !OnlyChanged
+        {
+            // Hash the property value...
+            hash := HashProperty(entity, it);
+
+            // If it's different, we need to replicate it (and update the hash for next time).
+            if entity.propHashes[it_index] == hash
+            {
+                entity.propHashes[it_index] = hash;
+                continue;
+            }
+        }
+        
+        data: string;
+        if it.canMemcpy
+        {
+            data = alloc_string(it.size);
+            memcpy(data.data, cast(*u8)entity + it.offset, it.size);
+        }
+        else
+        {
+            serialisation: String_Builder;
+            success := serialise_type(*serialisation, xx it.type, (cast(*u8)entity) + it.offset);
+            if !success
+            {
+                log_network_error("Failed to serialise property % for entity %", it.name, entity.id);
+                return false;
+            }
+            data = builder_to_string(*serialisation);
+        }
+
+        array_add(target, Replicated_Property_Data.{ 
+            dataIndex = xx it_index,
+            data = data,
+        });
+    }
+
+    return true;
+}
+
 replicate_entity :: (entity: *Entity) -> success: bool
 {
     if !entity.replicated
         return false;
     
-    replicatedProps := get_replicated_properties(entity);
-
     packet := create_packet(Replicate_Properties_Packet);
     packet.entityID = entity.id;
     defer free_replicate_properties_packet(*packet);
 
-    for replicatedProps
-    {
-        // Hash the property value...
-        hash := HashProperty(entity, it);
-
-        // If it's different, we need to replicate it (and update the hash for next time).
-        if entity.propHashes[it_index] != hash
-        {
-            data: string;
-
-            if it.canMemcpy
-            {
-                data = alloc_string(it.size);
-                memcpy(data.data, cast(*u8)entity + it.offset, it.size);
-            }
-            else
-            {
-                serialisation: String_Builder;
-                success := serialise_type(*serialisation, xx it.type, (cast(*u8)entity) + it.offset);
-                if !success
-                {
-                    log_network_error("Failed to serialise property % for entity %", it.name, entity.id);
-                    return false;
-                }
-                data = builder_to_string(*serialisation);
-            }
-
-            array_add(*packet.properties, Replicated_Property_Data.{ 
-                dataIndex = xx it_index,
-                data = data,
-            });
-            entity.propHashes[it_index] = hash;
-        }
-    }
+    if !get_replication_data_for_entity(entity, *packet.properties, true)
+        return false;
 
     // Only bother serialising and sending the packet if we actually have properties to replicate.
     if packet.properties.count > 0
         send_packet_to_lobby(*packet);
     
+    return true;
+}
+
+serialise_asset_ref :: (out: *String_Builder, inRef: Asset_Ref($T)) -> success: bool
+{
+    ref := inRef;
+    if ref.kind == .Resolved
+    {
+        if ref.asset
+            ref = .{id = ref.asset.id, kind = .Unresolved};
+        else
+            ref = .{id = 0, kind = .Unresolved};
+    }
+    append(out, xx *ref.id, size_of(u64));
+    return true;
+}
+
+deserialise_asset_ref :: (data: *string, outRef: *Asset_Ref($T), $Resolve: bool) -> success: bool
+{
+    if data.count < size_of(u64)
+    {
+        log_network_error("Failed to read Asset_Ref: data is too small to contain the id. There's only % bytes available, but % bytes are needed.", data.count, size_of(u64));
+        return false;
+    }
+
+    id := ReadFromStr(data, u64);
+    #if Resolve
+        outRef.* = get_asset(T, id.*);
+    else
+        outRef.* = .{id = id.*, kind = .Unresolved};
+
+    return true;
+}
+
+deserialise_asset_ref_dynamic :: (data: *string, outRef: *Asset_Ref(Asset), assetType: Type, $Resolve: bool) -> success: bool
+{
+    if data.count < size_of(u64)
+    {
+        log_network_error("Failed to read Asset_Ref: data is too small to contain the id. There's only % bytes available, but % bytes are needed.", data.count, size_of(u64));
+        return false;
+    }
+
+    id := ReadFromStr(data, u64);
+    #if Resolve
+        outRef.* = get_asset_of_runtime_type(assetType, id.*);
+    else
+        outRef.* = .{id = id.*, kind = .Unresolved};
+
     return true;
 }
 
@@ -177,11 +238,7 @@ serialise_type :: (out: *String_Builder, typeInfo: *Type_Info, in: *void) -> suc
             if structInfo.name ==
             {
                 case "Asset_Ref";
-                    // mware(@todo @robustness): We assume Asset_Refs are u64 ids, not pointers.
-                    // We should probably make Asset_Ref a tagged union, so we can tell what it is, 
-                    // and resolve the pointer back to an asset id if it is a pointer.
-                    append(out, cast(*u8) in, structInfo.runtime_size);
-                    return true;
+                    return serialise_asset_ref(out, (cast(*Asset_Ref(Asset)) in).*);
             }
 
             // mware(@todo @robustness): Make this compatible with unions.
@@ -262,9 +319,7 @@ deserialise_type :: (out: *void, typeInfo: *Type_Info, data: *string) -> success
             {
                 case "Asset_Ref";
                     assetType := find_param(structInfo, "Asset_Type", Type);
-                    (cast(*Asset_Ref(Asset))out).* = get_asset_of_runtime_type(assetType.*, (cast(*u64) data.data).*);
-                    Advance(data, structInfo.runtime_size);
-                    return true;
+                    return deserialise_asset_ref_dynamic(data, out, assetType.*, true);
             }
 
             // mware(@todo @robustness): Make this compatible with unions.
@@ -295,11 +350,18 @@ deserialise_type :: (out: *void, typeInfo: *Type_Info, data: *string) -> success
                     }
                     count := ReadFromStr(data, s64);
 
-                    neededSize := count.* * elementTypeInfo.runtime_size;
-                    if data.count < neededSize
+                    // If the type is valid for direct replication, then we can check the size. 
+                    // Otherwise, we don't know how much data is needed.
+                    // mware(@todo): If we know the element type is valid for direct replication, then we can 
+                    // import the array with a simple memcpy.
+                    if type_is_valid_for_direct_replication(elementTypeInfo)
                     {
-                        log_network_error("Failed to read resizable array data: data is too small to contain the array. There's only % bytes available, but % bytes are needed.", data.count, neededSize);
-                        return false;
+                        neededSize := count.* * elementTypeInfo.runtime_size;
+                        if data.count < neededSize
+                        {
+                            log_network_error("Failed to read resizable array data: data is too small to contain the array. There's only % bytes available, but % bytes are needed.", data.count, neededSize);
+                            return false;
+                        }
                     }
 
                     array := cast(*Resizable_Array) out;

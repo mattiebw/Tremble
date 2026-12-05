@@ -2,8 +2,8 @@ PropEntity :: struct @Entity
 {
     using #as  primEntity: PrimitiveEntity; @FGDIgnore
 
-    model:     Asset_Ref(ModelAsset);          @FGDModel @"?Path to the model asset for this entity."
-    materials: [..]Asset_Ref(MaterialAsset);   @"?Materials to use for the model, separated by semicolons."
+    model:     Asset_Ref(ModelAsset);          @Replicated @FGDModel @"?Path to the model asset for this entity."
+    materials: [..]Asset_Ref(MaterialAsset);   @Replicated @"?Materials to use for the model, separated by semicolons."
 
     update = (e: *Entity, dt: float64)
     {

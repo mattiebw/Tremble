@@ -109,6 +109,16 @@ transform_forward :: (t: *Transform) -> Vector3
     return .{-m._13, -m._23, -m._33};
 }
 
+euler_forward :: (euler: Vector3) -> Vector3
+{
+    q := euler_to_quaternion(euler);
+    return .{
+        -2 * (q.x*q.z + q.w*q.y),
+        -2 * (q.y*q.z - q.w*q.x),
+        -(1 - 2 * (q.x*q.x + q.y*q.y))
+    };
+}
+
 transform_right :: (t: *Transform) -> Vector3
 {
     m := rotation_matrix(Matrix4, euler_to_quaternion(t.rotation));
@@ -130,6 +140,8 @@ PrimitiveEntity :: struct @Entity @FGDIgnore
     tint: Vector4 = .{1, 1, 1, 1}; @"?Tint of the entity, in RGBA format. (0-1)"
 
     physics: Physics_Body; @FGDIgnore
+
+    replicated = true;
 }
 
 // (Testing adding a lot of entity types to test the codegen and make sure it doesn't break.)
@@ -193,7 +205,7 @@ generate_entity_id :: () -> Entity_ID
 }
 
 // Initialise an existing entity pointer with a new ID and its kind.
-init_entity :: ($Kind: Type, e: *Kind, id: u64 = 0)
+init_entity :: ($Kind: Type, e: *Kind, id: Entity_ID = 0)
 {
     e.id = ifx id == 0 then generate_entity_id() else xx id;
     e.kind = entity_kind_of(Kind);
@@ -211,7 +223,7 @@ init_entity :: ($Kind: Type, e: *Kind, id: u64 = 0)
 // They are generated at compile time.
 // There is a large switch statement that checks the entity kind or type, and allocates with the correct Bucket_Array.
 
-new_entity_in_container :: (container: *Entity_Container, $kind: Type, id: u64 = 0) -> *kind
+new_entity_in_container :: (container: *Entity_Container, $kind: Type, id: Entity_ID = 0) -> *kind
 {
     #insert #run tprint("e, locator := find_and_occupy_empty_slot(*container.%_bucket);", to_lower_copy(tprint("%", kind)));
     init_entity(kind, e, id);
@@ -219,7 +231,7 @@ new_entity_in_container :: (container: *Entity_Container, $kind: Type, id: u64 =
     return e;
 }
 
-new_entity_in_container_by_kind :: (container: *Entity_Container, kind: Entity_Kind, id: u64 = 0) -> *Entity
+new_entity_in_container_by_kind :: (container: *Entity_Container, kind: Entity_Kind, id: Entity_ID = 0) -> *Entity
 {
     #insert #run -> string
     {

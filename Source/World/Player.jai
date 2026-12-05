@@ -17,6 +17,7 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
         center2 = .{0, 2.7, 0},
         radius = 0.5,
     };                                          @FGDIgnore
+    member:       Lobby_Member;                 @FGDIgnore
     local:        bool = true;                  @FGDIgnore
     grounded:     bool = false;                 @FGDIgnore
     velocity:     Vector3 = .{0, 0, 0};         @FGDIgnore
@@ -33,8 +34,9 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
 
     create = (e: *Entity)
     {
-        using player := cast(*PlayerEntity) e;
-        log_core("Player entity with ID % created.", player.id);
+        player := cast(*PlayerEntity) e;
+        player.model = get_asset_from_path(ModelAsset, "Models/Player");
+        array_add(*player.materials, get_asset_from_path(MaterialAsset, "Materials/White"));
     };
 
     update = (e: *Entity, dt: float64)
@@ -70,6 +72,53 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
         camera.rotation.x += -mouseDelta.y * 0.02;
         camera.rotation.x = clamp(camera.rotation.x, -89, 89);
         transform.rotation.y = camera.rotation.y; // The player takes the yaw rotation of the camera, but not the pitch.
+
+        if key_is_pressed_this_frame(.M)
+        {
+            log_core("Spawning a monkey.");
+            origin := player.camera.position;
+            end    := origin + euler_forward(player.camera.rotation) * 1000.0;
+            filter := b3DefaultQueryFilter();
+
+            RayContext :: struct
+            {
+                ignoredBodyId: b3BodyId;
+                hit: b3RayResult;
+            }
+
+            ray_callback :: (shapeId: b3ShapeId, point: b3Pos, normal: b3Vec3, fraction: float32,
+                userMaterialId: u64, triIndex: s32, childIndex: s32, ctx: *void) -> float32 #c_call
+            {
+                rayContext: *RayContext = xx ctx;
+
+                hitBodyId := b3Shape_GetBody(shapeId);
+                if hitBodyId == rayContext.ignoredBodyId
+                    return -1.0;
+
+                rayContext.hit.hit = true;
+                rayContext.hit.shapeId = shapeId;
+                rayContext.hit.fraction = fraction;
+                rayContext.hit.point = point;
+                rayContext.hit.normal = normal;
+                rayContext.hit.userMaterialId = userMaterialId;
+                rayContext.hit.triangleIndex = triIndex;
+
+                return fraction;
+            }
+
+            ctx: RayContext;
+            b3World_CastRay(player.world.physics.physWorld, vec3_to_b3Vec3(origin), vec3_to_b3Vec3(end), filter, ray_callback, *ctx);
+
+            if ctx.hit.hit
+            {
+                monkey := new_entity_in_container(*player.world.entities, PropEntity);
+                monkey.primEntity.transform.position = b3Vec3_to_vec3(ctx.hit.point);
+                monkey.model = get_asset_from_path(ModelAsset, "Models/Suzanne");
+                array_add(*monkey.materials, get_asset_from_path(MaterialAsset, "Materials/Suzanne"));
+                array_add(*monkey.materials, get_asset_from_path(MaterialAsset, "Materials/SuzanneEyes"));
+                world_add_entity(player.world, monkey);
+            }
+        }
 
         // Update player movement based on input.
         playerMovement: Vector3;
@@ -174,10 +223,19 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
 
     render = (e: *Entity, renderer: *Renderer)
     {
-        using player := cast(*PlayerEntity) e;
+        player := cast(*PlayerEntity) e;
 
-        if !local && player.model.asset
-            draw_model(renderer, player.model.asset, *player.transform, player.materials);
+        if !player.local
+        {
+            if player.model.asset
+                draw_model(renderer, player.model.asset, *player.transform, player.materials);
+            textTf := player.transform;
+            textTf.position.y += 3.5;
+            textTf.scale *= 0.7;
+            if renderer.camera
+                textTf.rotation = renderer.camera.rotation;
+            draw_text(renderer, player.member.name, *textTf, renderer.defaultFont.asset, Vector4.{1, 1, 1, 1});
+        }
     };
 
     destroy = (e: *Entity)
@@ -187,26 +245,48 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
     };
 }
 
+spawn_players :: (world: *World)
+{
+    spawn_local_player(world);
+
+    for g_CurrentLobby.members
+    {
+        if it.steamID != g_LocalSteamID
+            spawn_player(world, *it);
+    }
+}
+
 spawn_local_player :: (world: *World) -> player: *PlayerEntity
+{
+    return spawn_player(world, *g_LocalMember);
+}
+
+spawn_player :: (world: *World, member: *Lobby_Member) -> player: *PlayerEntity
 {
     spawnPoint := get_random_entity_from_container(*world.entities, PlayerStartEntity);
     if !spawnPoint
     {
-        log_core_error("Failed to spawn local player. No PlayerStartEntity found in the map.");
+        log_core_error("Failed to spawn player. No PlayerStartEntity found in the map.");
         return null;
     }
 
+    return spawn_player(world, spawnPoint, member);
+}
+
+spawn_player :: (world: *World, spawnPoint: *PlayerStartEntity, member: *Lobby_Member) -> player: *PlayerEntity
+{
     player := new_entity_in_container(*world.entities, PlayerEntity);
     if !player
     {
-        log_core_error("Failed to spawn local player.");
+        log_core_error("Failed to spawn player.");
         return null;
     }
     player.transform = spawnPoint.transform;
 
     p := cast(*PlayerEntity) player;
-    p.local = true;
-    p.world = world;
+    p.local = member.steamID == g_LocalSteamID;
+    p.member = member.*;
+    world_add_entity(world, player);
 
     return p;
 }

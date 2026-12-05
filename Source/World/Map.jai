@@ -160,9 +160,8 @@ load_map_asset :: (using map: *MapAsset, path: string) -> success: bool, error: 
     
     // mware(@todo): Safety check size
     array_resize(*map.worldMaterials, header.materialCount);
-    matDataSize := header.materialCount * size_of(Asset_Ref(MaterialAsset));
-    memcpy(map.worldMaterials.data, data.data, matDataSize);
-    Advance(*data, matDataSize);
+    for *map.worldMaterials
+        deserialise_asset_ref(*data, it, false);
 
     array_resize(*map.entities, header.entityCount);
     for *map.entities
@@ -196,8 +195,8 @@ write_map_asset :: (using map: *MapAsset, path: string) -> success: bool, error:
     header := Map_File_Header.{magic = MAP_MAGIC, materialCount = xx map.worldMaterials.count, entityCount = xx map.entities.count};
     append(*builder, xx *header, size_of(Map_File_Header));
 
-    matDataSize := size_of(Asset_Ref(MaterialAsset)) * map.worldMaterials.count;
-    append(*builder, xx map.worldMaterials.data, matDataSize);
+    for map.worldMaterials
+        serialise_asset_ref(*builder, it);
 
     for *map.entities
     {
@@ -395,14 +394,14 @@ open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
             continue;
 
         // log("Creating entity of kind '%' with ID % from map", it.kind, it.id);
-        ent := new_entity_in_container_by_kind(*world.entities, it.kind, it.id);
+        ent := new_entity_in_container_by_kind(*world.entities, it.kind, xx it.id);
         if !ent
         {
             log_core_error("Failed to create entity of kind '%' for map", it.kind);
             continue;
         }
         ent.fromMap = true;
-        ent.world = world;
+        world_add_entity(world, ent);
 
         for *it.properties
         {
@@ -459,7 +458,6 @@ open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
     }
 
     map_entity_add_static_physics(mapEnt);
-    spawn_local_player(world);
 
     return true;
 }

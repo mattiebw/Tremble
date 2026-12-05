@@ -11,10 +11,16 @@ Asset_Loader :: #type (loadInfo: *Asset_Load_Info) -> processed: bool, success: 
 
 Asset_Ref :: struct(Asset_Type: Type)
 {
-    union
+    Asset_Ref_Kind :: enum u8
     {
-        id:    u64;         // Used before the asset is loaded, and to reference the asset in a serialized format.
-        asset: *Asset_Type; // Used at runtime, after the asset has been loaded.
+        Unresolved;
+        Resolved;
+    }
+
+    union kind: Asset_Ref_Kind
+    {
+        .Unresolved ,, id:    u64;         // Used before the asset is loaded, and to reference the asset in a serialized format.
+        .Resolved   ,, asset: *Asset_Type; // Used at runtime, after the asset has been loaded.
     }
 }
 
@@ -156,6 +162,9 @@ resolve_asset_refs :: (asset: *$T)
 
 resolve_asset_ref :: (ref: *Asset_Ref($T)) -> success: bool
 {
+    if ref.kind == .Resolved
+        return true;
+    
     if ref.id == 0
         return false;
 
@@ -220,7 +229,7 @@ HashAssetPath :: (path: string) -> u64 #expand
 
 get_asset_from_path_unresolved :: ($T: Type, path: string) -> Asset_Ref(T) #expand
 {
-    return Asset_Ref(T).{id = HashAssetPath(path)};
+    return Asset_Ref(T).{id = HashAssetPath(path), kind = .Unresolved};
 }
 
 get_asset_from_path :: ($T: Type, path: string) -> Asset_Ref(T) #expand
@@ -230,7 +239,7 @@ get_asset_from_path :: ($T: Type, path: string) -> Asset_Ref(T) #expand
 
 get_asset_ref_unresolved :: (asset: *$T) -> Asset_Ref(T) #expand
 {
-    return Asset_Ref(T).{id = asset.id};
+    return Asset_Ref(T).{id = asset.id, kind = .Unresolved};
 }
 
 get_asset :: ($T: Type, id: u64) -> Asset_Ref(T)
@@ -241,7 +250,7 @@ get_asset :: ($T: Type, id: u64) -> Asset_Ref(T)
         asset := table_find_pointer(*g_(n)s, id);
         if !asset
             log_core_error("Asset of type % with id % not found", T, id);
-        return .{asset = asset};
+        return .{asset = asset, kind = ifx asset then .Resolved else .Unresolved};
         END
 
         out := replace(TEMPLATE, "(n)", pascal_case_to_snake_case(tprint("%", T)));
@@ -273,7 +282,7 @@ get_asset_of_runtime_type :: (type: Type, id: u64) -> Asset_Ref(Asset)
         return str;
     };
 
-    return .{id = 0, asset = null};
+    return .{id = 0, asset = null, kind = .Unresolved};
 }
 
 add_asset_with_path :: (path: string, asset: *$T) #expand

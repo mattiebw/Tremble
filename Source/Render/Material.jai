@@ -42,9 +42,9 @@ process_material :: (loadInfo: *Asset_Load_Info) -> processed: bool, success: bo
 material_serialise :: (using material: *MaterialAsset, builder: *String_Builder)
 {
     append_raw(builder, MATERIAL_MAGIC);
-    append(builder, xx *material.shader, xx size_of(Asset_Ref(ShaderAsset)));
-    append(builder, xx *material.albedo, xx size_of(Asset_Ref(TextureAsset)));
-    append(builder, xx *material.normal, xx size_of(Asset_Ref(TextureAsset)));
+    serialise_asset_ref(builder, material.shader);
+    serialise_asset_ref(builder, material.albedo);
+    serialise_asset_ref(builder, material.normal);
 }
 
 material_deserialise :: (using material: *MaterialAsset, inData: *u8, size: s64) -> success: bool
@@ -54,7 +54,7 @@ material_deserialise :: (using material: *MaterialAsset, inData: *u8, size: s64)
         count = size
     };
 
-    MATERIAL_SIZE :: size_of(type_of(MATERIAL_MAGIC)) + size_of(Asset_Ref(ShaderAsset)) + (size_of(Asset_Ref(TextureAsset)) * 2);
+    MATERIAL_SIZE :: size_of(type_of(MATERIAL_MAGIC)) + size_of(u64) * 3; // magic + 3 asset refs
 
     if size < MATERIAL_SIZE
     {
@@ -69,9 +69,9 @@ material_deserialise :: (using material: *MaterialAsset, inData: *u8, size: s64)
         return false;
     }
 
-    material.shader = ReadFromStr(*data, Asset_Ref(ShaderAsset)).*;
-    material.albedo = ReadFromStr(*data, Asset_Ref(TextureAsset)).*;
-    material.normal = ReadFromStr(*data, Asset_Ref(TextureAsset)).*;
+    deserialise_asset_ref(*data, *material.shader, false);
+    deserialise_asset_ref(*data, *material.albedo, false);
+    deserialise_asset_ref(*data, *material.normal, false);
 
     return true;
 }
