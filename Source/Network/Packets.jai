@@ -124,7 +124,7 @@ send_packet_to_steamid :: (packet: *Packet, steamID: u64, reliable: bool = true)
     return send_packet(packet, *identity, reliable);
 }
 
-send_packet_to_lobby :: (packet: *Packet, reliable: bool = true)
+send_packet_to_lobby :: (packet: *Packet, except: u64 = 0, reliable: bool = true)
 {
     if !g_CurrentLobby.isHost
     {
@@ -134,7 +134,7 @@ send_packet_to_lobby :: (packet: *Packet, reliable: bool = true)
 
     for g_CurrentLobby.members
     {
-        if it.steamID == g_LocalSteamID
+        if it.steamID == except || it.steamID == g_LocalSteamID
             continue;
 
         // log("sending packet of type % to lobby member % (%)", packet.type, it.name, it.steamID);

@@ -86,6 +86,8 @@ handle_replicate_properties_packet :: (packet: *Replicate_Properties_Packet)
             log_network_error("Received Replicate_Properties_Packet for entity % that doesn't exist", it.entityID);
             return;
         }
+        if entity.owner == g_LocalSteamID
+            return;
 
         apply_property_data(entity, it.properties);
     }
@@ -123,7 +125,7 @@ get_replicated_properties :: (entity: *Entity) -> []Replicated_Property
     return .[];
 }
 
-HashProperty :: (entity: *Entity, prop: Replicated_Property) -> hash: u32
+HashProperty :: (entity: *Entity, prop: *Replicated_Property) -> hash: u32
 {
     return native_XXH32(cast(*u8)entity + prop.offset, xx prop.size, 0);
 }
@@ -132,7 +134,7 @@ get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Pro
 {
     replicatedProps := get_replicated_properties(entity);
 
-    for replicatedProps
+    for *replicatedProps
     {
         #if OnlyChanged
         {
@@ -141,10 +143,9 @@ get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Pro
 
             // If it's different, we need to replicate it (and update the hash for next time).
             if entity.propHashes[it_index] == hash
-            {
-                entity.propHashes[it_index] = hash;
                 continue;
-            }
+
+            entity.propHashes[it_index] = hash;
         }
         
         data: string;
@@ -271,6 +272,7 @@ serialise_type :: (out: *String_Builder, typeInfo: *Type_Info, in: *void) -> suc
             // mware(@todo @robustness): Make this compatible with unions.
             for structInfo.members
             {
+                if it.type.type == .TYPE continue; // Structs that define types within their scope will have a member of type TYPE, which we don't want to serialise.
                 success := serialise_type(out, it.type, (cast(*u8)in) + it.offset_in_bytes);
                 if !success
                     return false;
@@ -352,6 +354,7 @@ deserialise_type :: (out: *void, typeInfo: *Type_Info, data: *string) -> success
             // mware(@todo @robustness): Make this compatible with unions.
             for structInfo.members
             {
+                if it.type.type == .TYPE continue; // Structs that define types within their scope will have a member of type TYPE, which we don't want to serialise.
                 success := deserialise_type(cast(*u8)out + it.offset_in_bytes, it.type, data);
                 if !success
                     return false;

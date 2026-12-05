@@ -17,7 +17,7 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
         center2 = .{0, 2.7, 0},
         radius = 0.5,
     };                                          @FGDIgnore
-    member:       Lobby_Member;                 @FGDIgnore
+    member:       Lobby_Member;                 @Replicated @FGDIgnore
     local:        bool = false;                 @FGDIgnore
     grounded:     bool = false;                 @FGDIgnore
     velocity:     Vector3 = .{0, 0, 0};         @FGDIgnore
@@ -308,6 +308,7 @@ spawn_player :: (world: *World, spawnPoint: *PlayerStartEntity, member: *Lobby_M
 
     p := cast(*PlayerEntity) player;
     p.local = member.steamID == g_LocalSteamID;
+    p.owner = member.steamID;
     p.member = member.*;
     world_add_entity(world, player);
 

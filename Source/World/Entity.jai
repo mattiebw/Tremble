@@ -82,6 +82,7 @@ Entity :: struct @Entity @FGDIgnore
     id:         Entity_ID;     @FGDIgnore
     kind:       Entity_Kind;   @FGDIgnore
     world:      *World;        @FGDIgnore
+    owner:      u64;           @Replicated @FGDIgnore // The SteamID of the player that owns this entity, if any. (0 if no owner.)
     replicated: bool = false;  @FGDIgnore
     fromMap:    bool = false;  @FGDIgnore // If true, the entity was created from loading a map, meaning we don't need to replicate its creation.
     propHashes: [..]u32;       @FGDIgnore
@@ -213,10 +214,8 @@ init_entity :: ($Kind: Type, e: *Kind, id: Entity_ID = 0)
         e.create(e);
     repped := get_replicated_properties(e);
     array_resize(*e.propHashes, repped.count);
-    for repped
-    {
+    for *repped
         e.propHashes[it_index] = HashProperty(e, it);
-    }
 }
 
 // The new entity functions will allocate and initialise a new entity of a given Type or Entity_Kind in the given Entity_Container, and return a pointer to it.
@@ -354,7 +353,7 @@ net_update_entities :: (container: *Entity_Container)
 
     // Only bother serialising and sending the packet if we actually have entities to replicate.
     if packet.entities.count > 0
-        send_packet_to_lobby(*packet, false);
+        send_packet_to_lobby(*packet, reliable = false);
 }
 
 physics_update_entities :: (container: *Entity_Container, physics: *Physics_State, dt: float64)
