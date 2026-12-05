@@ -211,35 +211,32 @@ init_entity :: ($Kind: Type, e: *Kind, id: u64 = 0)
 // They are generated at compile time.
 // There is a large switch statement that checks the entity kind or type, and allocates with the correct Bucket_Array.
 
-gen_new_entity_function :: (callback: #type (e: Type) -> string) -> string
-{
-    TEMPLATE :: #string END
-        case %;
-            e, locator := find_and_occupy_empty_slot(*container.%_bucket);
-            init_entity(%, e, id);
-            table_add(*container.id_to_locator, e.id, .{kind = e.kind, locator = locator});
-            return xx e;
-    END
-
-    builder: String_Builder;
-    append(*builder, "if kind == {\n");
-    for 1..Entity_Types.count-1
-        append(*builder, tprint(TEMPLATE, callback(Entity_Types[it]), to_lower_copy(tprint("%", Entity_Types[it])), Entity_Types[it]));
-    append(*builder, "case;\n  log_core(\"Failed to create entity, invalid type.\");\n  return null;\n}");
-
-    str := builder_to_string(*builder);
-    #if CODEGEN_DEBUG log("Generated new_entity_in_container_by_kind: %", str);
-    return str;
-}
-
 new_entity_in_container :: (container: *Entity_Container, $kind: Type, id: u64 = 0) -> *kind
 {
-    #insert #run gen_new_entity_function((e: Type) -> string { return tprint("%", e); });
+    #insert #run tprint("e, locator := find_and_occupy_empty_slot(*container.%_bucket);", to_lower_copy(tprint("%", kind)));
+    init_entity(kind, e, id);
+    table_add(*container.id_to_locator, e.id, .{kind = e.kind, locator = locator});
+    return e;
 }
 
 new_entity_in_container_by_kind :: (container: *Entity_Container, kind: Entity_Kind, id: u64 = 0) -> *Entity
 {
-    #insert #run gen_new_entity_function((e: Type) -> string { return tprint("%", EntityNameHash(tprint("%", e))); });
+    #insert #run -> string
+    {
+        builder: String_Builder;
+        append(*builder, "if kind == {\n");
+
+        for 1..Entity_Types.count-1 {
+            name := tprint("%", Entity_Types[it]);
+            print_to_builder(*builder, "case %; return xx new_entity_in_container(container, %, id);\n", EntityNameHash(name), name);
+        }
+
+        append(*builder, "case;\n  log_core(\"Failed to create entity, invalid type.\");\n  return null;\n}");
+
+        str := builder_to_string(*builder);
+        #if CODEGEN_DEBUG log("Generated new_entity_in_container_by_kind: %", str);
+        return str;
+    };
 }
 
 // The get_entity_from_container function will return a pointer to an entity in the given Entity_Container by its Entity_ID, or null if it doesn't exist.
@@ -261,6 +258,30 @@ get_entity_from_container :: (container: *Entity_Container, id: Entity_ID) -> *E
 
         str := builder_to_string(*builder);
         #if CODEGEN_DEBUG log("Generated get_entity_from_container: %", str);
+        return str;
+    };
+}
+
+get_random_entity_from_container :: (container: *Entity_Container, $kind: Type) -> *kind
+{
+    #insert #run -> string
+    {
+        return tprint("return random_element_in_bucket_array(*container.%_bucket);", to_lower_copy(tprint("%", kind)));
+    };
+}
+
+get_random_entity_from_container_by_kind :: (container: *Entity_Container, kind: Entity_Kind) -> *Entity
+{
+    #insert #run -> string
+    {
+        builder: String_Builder;
+        append(*builder, "if kind == {\n");
+        for 1..Entity_Types.count-1
+            append(*builder, tprint("case %;\n  return random_element_in_bucket_array(*container.%_bucket);\n", EntityNameHash(tprint("%", Entity_Types[it])), to_lower_copy(tprint("%", Entity_Types[it]))));
+        append(*builder, "case; return null;\n}");
+        
+        str := builder_to_string(*builder);
+        #if CODEGEN_DEBUG log("Generated get_random_entity_from_container: %", str);
         return str;
     };
 }

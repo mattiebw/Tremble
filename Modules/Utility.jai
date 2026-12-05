@@ -348,10 +348,28 @@ type_is_valid_for_direct_replication :: (type: *Type_Info) -> bool
     return false;
 }
 
+random_element_in_bucket_array :: (array: *$T/Bucket_Array) -> *T.type, bool 
+{
+    if array.count == 0 
+        return null, false;
+
+    target := cast(s64) (random_get() % (cast(u64) array.count));
+
+    i := 0;
+    for *array {
+        if i == target  return it, true;
+        i += 1;
+    }
+
+    return null, false;
+}
+
 #scope_file
 
 #import "Basic";
+#import "Bucket_Array";
 #import "File_Utilities";
 #import "File";
 #import "Math";
 #import "String";
+#import "Random";

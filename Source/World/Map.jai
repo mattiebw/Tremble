@@ -394,15 +394,15 @@ open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
         if it.kind == #run EntityNameHash("worldspawn")
             continue;
 
-        log("Creating entity of kind '%' with ID % from map", it.kind, it.id);
+        // log("Creating entity of kind '%' with ID % from map", it.kind, it.id);
         ent := new_entity_in_container_by_kind(*world.entities, it.kind, it.id);
-        ent.fromMap = true;
-        ent.world = world;
         if !ent
         {
             log_core_error("Failed to create entity of kind '%' for map", it.kind);
             continue;
         }
+        ent.fromMap = true;
+        ent.world = world;
 
         for *it.properties
         {
@@ -459,6 +459,7 @@ open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
     }
 
     map_entity_add_static_physics(mapEnt);
+    spawn_local_player(world);
 
     return true;
 }

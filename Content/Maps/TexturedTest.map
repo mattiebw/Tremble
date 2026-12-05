@@ -969,17 +969,20 @@
 }
 // entity 1
 {
-"classname" "Player"
-"origin" "0 0 136"
-"angle" "180"
-"model" "Models/Player.glb"
-"materials" "Textures/White"
-}
-// entity 2
-{
 "classname" "PropEntity"
 "origin" "-192 0 40"
 "model" "Models/Suzanne.glb"
 "angle" "180"
 "materials" "Materials/Suzanne;Materials/SuzanneEyes"
+}
+// entity 2
+{
+"classname" "PlayerStartEntity"
+"origin" "0 0 136"
+"angle" "180"
+}
+// entity 3
+{
+"classname" "PlayerStartEntity"
+"origin" "-584 160 64"
 }

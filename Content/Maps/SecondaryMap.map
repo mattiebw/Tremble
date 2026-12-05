@@ -30,7 +30,7 @@
 }
 // entity 1
 {
-"classname" "Player"
+"classname" "PlayerStartEntity"
 "origin" "0 0 16"
 }
 // entity 2
