@@ -30,6 +30,26 @@ Handshake_Packet :: struct @Packet
 handle_handshake_packet :: (packet: *Handshake_Packet)
 {
     log_network("Received handshake packet from %", packet.sourceId);
+    if g_CurrentLobby.isHost
+    {
+        // If we've received a handshake packet from a client, they've finished connecting (loading the map, receiving initial entity data.)
+        // Therefore, we can proceed to spawn their player entity in the world.
+        member := lobby_get_member_by_steamid(*g_CurrentLobby, packet.sourceId);
+        player := spawn_player(*g_Game.world, member);
+        member.playerEntity = player.id;
+        log_network("Spawned player entity % for lobby member % (%).", player.id, member.name, member.steamID);
+        
+        possessPacket := create_packet(Player_Possess_Packet);
+        possessPacket.yourPlayer = player.id;
+        send_packet_to_steamid(*possessPacket, member.steamID);
+    }
+    else
+    {
+        // Send them a handshake packet back, so that they know we're ready to receive player possession.
+        response := create_packet(Handshake_Packet);
+        response.sourceId = g_LocalSteamID;
+        send_packet_to_steamid(*response, packet.sourceId);
+    }
 }
 
 free_handshake_packet :: (packet: *Handshake_Packet)

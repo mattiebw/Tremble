@@ -245,6 +245,29 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
     };
 }
 
+Player_Possess_Packet :: struct @Packet
+{
+    using #as base: Packet;
+
+    yourPlayer: Entity_ID;
+}
+
+handle_player_possess_packet :: (packet: *Player_Possess_Packet)
+{
+    player := get_entity_from_container(*g_Game.world.entities, packet.yourPlayer);
+    if !player || player.kind != .PlayerEntity
+    {
+        log_core_error("Received Player_Possess_Packet for invalid player entity ID %.", packet.yourPlayer);
+        return;
+    }
+    (cast(*PlayerEntity) player).local = true;
+}
+
+free_player_possess_packet :: (packet: *Player_Possess_Packet)
+{
+    // Nothing to free for this packet type.
+}
+
 spawn_players :: (world: *World)
 {
     spawn_local_player(world);

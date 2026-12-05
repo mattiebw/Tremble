@@ -3,6 +3,7 @@ Lobby_Member :: struct
     name: string;
     steamID: u64;
     identity: SteamNetworkingIdentity;
+    playerEntity: Entity_ID;
 }
 
 Lobby :: struct
@@ -43,6 +44,17 @@ lobby_reset :: (lobby: *Lobby)
 {
     array_free(lobby.members);
     lobby.* = .{};
+}
+
+lobby_get_member_by_steamid :: (lobby: *Lobby, steamID: u64) -> member: *Lobby_Member
+{
+    for *lobby.members
+    {
+        if it.steamID == steamID
+            return it;
+    }
+
+    return null;
 }
 
 LOG_SECTION_NETWORK := Log_Section.{name = "Network"};

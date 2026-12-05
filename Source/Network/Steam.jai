@@ -163,12 +163,12 @@ handle_lobby_chat_update :: (update: *LobbyChatUpdate_t)
             array_add(*g_CurrentLobby.members, member);
             if g_CurrentLobby.isHost
             {
-                // Send them a handshake packet so that they know who we are, and that the connection is valid.
+                replicate_current_world_state_to_member(*member);
+                
+                // Send them a handshake packet so that they know initial data has been sent.
                 packet := create_packet(Handshake_Packet);
                 packet.sourceId = g_LocalSteamID;
                 send_packet_to_steamid(*packet, member.steamID);
-
-                replicate_current_world_state_to_member(*member);
             }
         case xx EChatMemberStateChange.EChatMemberStateChangeLeft;
             for g_CurrentLobby.members
@@ -236,6 +236,11 @@ handle_session_request :: (request: *SteamNetworkingMessagesSessionRequest_t)
     }
     else
     {
+        if sender == g_LocalSteamID
+        {
+            log_network_error_box("Received session request from self?");
+            return;
+        }
         if sender != g_CurrentLobby.host.steamID
         {
             log_network_error_box("Received session request from non-host %.", sender);
