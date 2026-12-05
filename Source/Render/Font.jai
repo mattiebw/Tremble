@@ -111,6 +111,7 @@ measure_string :: (font: *FontAsset, text: string) -> width: float32, height: fl
 {
     width  := 0.0;
     height := font.msdf.metrics.lineHeight;
+    fsScale := 1.0 / (font.msdf.metrics.ascender - font.msdf.metrics.descender);
 
     for text
     {
@@ -118,7 +119,7 @@ measure_string :: (font: *FontAsset, text: string) -> width: float32, height: fl
         if !found
             continue;
 
-        width += glyph.advance;
+        width += glyph.advance * fsScale;
     }
 
     return width, height;
