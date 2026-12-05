@@ -32,6 +32,11 @@ handle_handshake_packet :: (packet: *Handshake_Packet)
     log_network("Received handshake packet from %", packet.sourceId);
 }
 
+free_handshake_packet :: (packet: *Handshake_Packet)
+{
+    // Nothing to free for this packet type.
+}
+
 Map_Change_Packet :: struct @Packet
 {
     using #as base: Packet;
@@ -50,6 +55,11 @@ handle_map_change_packet :: (packet: *Map_Change_Packet)
     world_open_map(*g_Game.world, packet.newMap);
 }
 
+free_map_change_packet :: (packet: *Map_Change_Packet)
+{
+    // Nothing to free for this packet type.
+}
+
 Lobby_Disband_Packet :: struct @Packet
 {
     using #as base: Packet;
@@ -61,6 +71,11 @@ handle_lobby_disband_packet :: (packet: *Lobby_Disband_Packet)
     lobby_leave();
     // mware(@todo @temp): Just load the opening map for now.
     world_change_map(*g_Game.world, get_asset_from_path(MapAsset, "Maps/TexturedTest"));
+}
+
+free_lobby_disband_packet :: (packet: *Lobby_Disband_Packet)
+{
+    // Nothing to free for this packet type.
 }
 
 send_message_to_steamid :: (steamID: u64, message: string, reliable: bool = true) -> bool
@@ -156,7 +171,7 @@ handle_message :: (message: *SteamNetworkingMessage_t) -> bool
 
         for Packet_Types
         {
-            append(*builder, tprint("case .%; success, packet := deserialise_packet(*data, %); if !success Err(); handle_%(*packet);\n",
+            append(*builder, tprint("case .%; success, packet := deserialise_packet(*data, %); if !success Err(); handle_%(*packet); free_packet(*packet);\n",
                 it, it, to_lower_copy(tprint("%", it),, temp)));
         }
 
@@ -164,6 +179,29 @@ handle_message :: (message: *SteamNetworkingMessage_t) -> bool
     }
 
     return true;    
+}
+
+free_packet :: (packet: *Packet)
+{
+    #insert #run -> string
+    {
+        TEMPLATE :: #string END
+        if packet.type == 
+        {
+            %
+
+            case;
+                log_network_error("Trying to free packet with invalid type.");
+        }
+        END
+
+        builder: String_Builder;
+        for Packet_Types
+        {
+            append(*builder, tprint("case .%; free_%(xx packet);\n", it, to_lower_copy(tprint("%", it),, temp)));
+        }
+        return tprint(TEMPLATE, builder_to_string(*builder));
+    };
 }
 
 packet_type_to_type :: (type: Packet_Type) -> Type

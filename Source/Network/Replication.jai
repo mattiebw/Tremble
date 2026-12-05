@@ -34,8 +34,6 @@ handle_add_entity_packet :: (packet: *Add_Entity_Packet)
     world_add_entity(*g_Game.world, entity);
 
     apply_property_data(entity, packet.initialProperties);
-
-    free_add_entity_packet(packet);
 }
 
 free_add_entity_packet :: (packet: *Add_Entity_Packet)
@@ -43,6 +41,26 @@ free_add_entity_packet :: (packet: *Add_Entity_Packet)
     for packet.initialProperties
         free(it.data);
     array_free(packet.initialProperties);
+}
+
+Add_Entities_Packet :: struct @Packet
+{
+    using #as packet: Packet;
+
+    entities: [..]Add_Entity_Packet;
+}
+
+handle_add_entities_packet :: (packet: *Add_Entities_Packet)
+{
+    for *packet.entities
+        handle_add_entity_packet(it);
+}
+
+free_add_entities_packet :: (packet: *Add_Entities_Packet)
+{
+    for *packet.entities
+        free_add_entity_packet(it);
+    array_free(packet.entities);
 }
 
 Replicate_Properties_Entry :: struct
@@ -71,8 +89,6 @@ handle_replicate_properties_packet :: (packet: *Replicate_Properties_Packet)
 
         apply_property_data(entity, it.properties);
     }
-
-    free_replicate_properties_packet(packet);
 }
 
 // mware(@todo @perf): We should use an arena allocator - or some other specialised allocator - for these packets.
@@ -118,7 +134,7 @@ get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Pro
 
     for replicatedProps
     {
-        #if !OnlyChanged
+        #if OnlyChanged
         {
             // Hash the property value...
             hash := HashProperty(entity, it);
@@ -158,7 +174,7 @@ get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Pro
     return true;
 }
 
-replicate_entity :: (entity: *Entity, packet: *Replicate_Properties_Packet) -> success: bool
+replicate_entity :: (entity: *Entity, packet: *Replicate_Properties_Packet, $OnlyChanged: bool) -> success: bool
 {
     if !entity.replicated
         return false;
@@ -166,7 +182,7 @@ replicate_entity :: (entity: *Entity, packet: *Replicate_Properties_Packet) -> s
     entityEntry: Replicate_Properties_Entry;
     entityEntry.entityID = entity.id;
 
-    if !get_replication_data_for_entity(entity, *entityEntry.properties, true)
+    if !get_replication_data_for_entity(entity, *entityEntry.properties, OnlyChanged)
         return false;
 
     if entityEntry.properties.count > 0
@@ -435,6 +451,57 @@ apply_property_data :: (entity: *Entity, propData: []Replicated_Property_Data)
                 log_network_error("Deserialised property data for entity % property % but there is still % bytes left in the data!", entity.id, prop.name, dataCopy.count);
         }
     }
+}
+
+create_add_entity_packet :: (entity: *Entity) -> packet: Add_Entity_Packet
+{
+    packet := create_packet(Add_Entity_Packet);
+    packet.kind     = entity.kind;
+    packet.entityID = entity.id;
+    props := get_replicated_properties(entity);
+    get_replication_data_for_entity(entity, *packet.initialProperties, false);
+    return packet;
+}
+
+replicate_current_world_state_to_member :: (member: *Lobby_Member)
+{
+    log_network("sending current state replication");
+
+    // Make them load the map that we're on.
+    mapPacket := create_packet(Map_Change_Packet);
+    mapPacket.newMap = g_Game.world.currentMap;
+    send_packet_to_steamid(*mapPacket, member.steamID);
+
+    // Look for all entities that are not from the map but are replicated, and send them to the new member.
+    container := *g_Game.world.entities;
+    newEntsSyncPacket: Add_Entities_Packet = create_packet(Add_Entities_Packet);
+    defer free_add_entities_packet(*newEntsSyncPacket);
+    #insert #run -> string
+    {
+        builder: String_Builder;
+        for 1..Entity_Types.count-1
+            append(*builder, tprint("for *container.%_bucket\n  if it.replicated && !it.fromMap array_add(*newEntsSyncPacket.entities, create_add_entity_packet(it));\n", to_lower_copy(tprint("%", Entity_Types[it]))));
+
+        str := builder_to_string(*builder);
+        return str;
+    };
+    log_network("sending new entity sync packet to % with % entities", member.name, newEntsSyncPacket.entities.count);
+    send_packet_to_steamid(*newEntsSyncPacket, member.steamID);
+
+    // And look for all entities that are from the map that need to have their replicated properties synced.
+    mapEntsSyncPacket: Replicate_Properties_Packet = create_packet(Replicate_Properties_Packet);
+    defer free_replicate_properties_packet(*mapEntsSyncPacket);
+    #insert #run -> string
+    {
+        builder: String_Builder;
+        for 1..Entity_Types.count-1
+            append(*builder, tprint("for *container.%_bucket\n  if it.replicated && it.fromMap replicate_entity(it, *mapEntsSyncPacket, false);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
+
+        str := builder_to_string(*builder);
+        return str;
+    };
+    log_network("sending map entity sync packet to % with % entities", member.name, mapEntsSyncPacket.entities.count);
+    send_packet_to_steamid(*mapEntsSyncPacket, member.steamID);
 }
 
 #scope_file

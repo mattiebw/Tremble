@@ -1,7 +1,8 @@
 World :: struct
 {
-    entities: Entity_Container;
-    physics:  Physics_State;
+    entities:   Entity_Container;
+    physics:    Physics_State;
+    currentMap: Asset_Ref(MapAsset);
 
     // Internal state stuff
     timeSinceLastPhysicsUpdate: float64;
@@ -84,6 +85,7 @@ world_open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
 
     world_destroy_all_entities(world);
     open_map(world, map);
+    world.currentMap = map;
 
     return true;
 }
@@ -93,12 +95,8 @@ world_add_entity :: (world: *World, entity: *Entity)
     entity.world = world;
     if g_CurrentLobby.isHost && entity.replicated && !entity.fromMap
     {
-        packet := create_packet(Add_Entity_Packet);
+        packet := create_add_entity_packet(entity);
         defer free_add_entity_packet(*packet);
-        packet.kind     = entity.kind;
-        packet.entityID = entity.id;
-        props := get_replicated_properties(entity);
-        get_replication_data_for_entity(entity, *packet.initialProperties, false);
         send_packet_to_lobby(*packet);
     }
 }

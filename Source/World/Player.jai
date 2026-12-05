@@ -18,7 +18,7 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
         radius = 0.5,
     };                                          @FGDIgnore
     member:       Lobby_Member;                 @FGDIgnore
-    local:        bool = true;                  @FGDIgnore
+    local:        bool = false;                 @FGDIgnore
     grounded:     bool = false;                 @FGDIgnore
     velocity:     Vector3 = .{0, 0, 0};         @FGDIgnore
     eyeline:      Vector3 = .{0, 3, 0};         @"?Offset from the players position to the eyeline, in world units."

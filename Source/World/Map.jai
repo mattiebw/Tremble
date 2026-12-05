@@ -52,6 +52,8 @@ MapEntity :: struct @Entity @FGDIgnore
 
     map: Asset_Ref(MapAsset);
     brushPhysics: [..]Map_Brush_Physics;
+
+    replicated = false;
     
     render = (e: *Entity, renderer: *Renderer)
     {
@@ -387,6 +389,7 @@ open_map :: (world: *World, map: Asset_Ref(MapAsset)) -> success: bool
     mapEnt := cast(*MapEntity) new_entity_in_container(*world.entities, MapEntity);
     mapEnt.world = world;
     mapEnt.map = map;
+    mapEnt.fromMap = true;
 
     for map.asset.entities
     {
