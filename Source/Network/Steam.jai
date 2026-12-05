@@ -179,6 +179,16 @@ handle_lobby_chat_update :: (update: *LobbyChatUpdate_t)
                     break;
                 }
             }
+
+            // @mware(@todo @hack)
+            for g_Game.world.entities.playerentity_bucket
+            {
+                if it.owner == update.m_ulSteamIDUserChanged
+                {
+                    destroy_entity(*g_Game.world.entities, it.id);
+                    break;
+                }
+            }
     }
 }
 
@@ -335,6 +345,8 @@ lobby_leave :: ()
     
     SteamAPI_ISteamMatchmaking_LeaveLobby(steamMatchmaking, g_CurrentLobby.lobbyID);
     lobby_reset(*g_CurrentLobby);
+
+    world_change_map(*g_Game.world, g_Game.world.currentMap);
 }
 
 steam_id_to_lobby_member :: (steamID: u64) -> Lobby_Member
