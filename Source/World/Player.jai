@@ -158,13 +158,21 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
 
         if mouse_button_pressed_this_frame(SDL_BUTTON_LEFT)
         {
-            log_core("Spawning a projectile.");
-            projectile := new_entity_in_container(*player.world.entities, ProjectileEntity);
-            forward := euler_forward(player.camera.rotation);
-            projectile.primEntity.transform.position = player.camera.position + (forward * 2);
-            projectile.direction = euler_forward(player.camera.rotation);
-            projectile.shooter = player.id;
-            world_add_entity(player.world, projectile);
+            direction := euler_forward(player.camera.rotation);
+            location  := player.camera.position + (direction * 2);
+
+            if g_CurrentLobby.lobbyID == 0 || g_CurrentLobby.isHost
+            {
+                fire_projectile(player.world, location, direction, player.id);
+            }
+            else if g_CurrentLobby.lobbyID != 0
+            {
+                packet := create_packet(Fire_Projectile_Packet);
+                packet.position  = location;
+                packet.direction = direction;
+                packet.shooter   = player.id;
+                send_packet_to_host(*packet);
+            }
         }
 
         // Update player movement based on input.
@@ -412,6 +420,34 @@ respawn_player :: (player: *PlayerEntity)
     possessPacket := create_packet(Player_Possess_Packet);
     possessPacket.yourPlayer = new.id;
     send_packet_to_steamid(*possessPacket, member.steamID);
+}
+
+Fire_Projectile_Packet :: struct @Packet
+{
+    using #as base: Packet;
+
+    position:  Vector3;
+    direction: Vector3;
+    shooter:   Entity_ID;
+}
+
+fire_projectile :: (world: *World, position: Vector3, direction: Vector3, shooter: Entity_ID)
+{
+    projectile := new_entity_in_container(*world.entities, ProjectileEntity);
+    projectile.primEntity.transform.position = position;
+    projectile.direction = direction;
+    projectile.shooter = shooter;
+    world_add_entity(world, projectile);
+}
+
+handle_fire_projectile_packet :: (packet: *Fire_Projectile_Packet)
+{
+    fire_projectile(*g_Game.world, packet.position, packet.direction, packet.shooter);
+}
+
+free_fire_projectile_packet :: (packet: *Fire_Projectile_Packet)
+{
+    // Nothing to free for this packet type.
 }
 
 ProjectileEntity :: struct @Entity @FGDIgnore
