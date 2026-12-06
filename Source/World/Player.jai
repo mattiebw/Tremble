@@ -44,7 +44,7 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
     speed:        float64 = 10.0;               @"?Players movement speed, in units per second."
     jumpVelocity: float32 = 7.5;                @"?Initial velocity applied to the player when jumping, in units per second."
     gravityMul:   float32 = 1.5;                @"?Multiplier for the gravity applied to the player."
-    spectator:    bool = false;                 @"?If true, the player will not collide with anything and can fly."
+    // spectator:    bool = false;                 @"?If true, the player will not collide with anything and can fly."
 
     transform = .{position = .{0, 0, 10}};
 
@@ -59,16 +59,26 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
     {
         using player := cast(*PlayerEntity) e;
 
+        if g_CurrentLobby.lobbyID == 0 || g_CurrentLobby.isHost
+        {
+            if player.health <= 0
+            {
+                respawn_player(player);
+                return;
+            }
+        }
+
         if !local
         {
             camera.rotation      = lookRot.angles;
             transform.rotation.y = lookRot.angles.y;
+            player_sync_body(player);
             return;
         }
 
         if key_is_pressed_this_frame(.ESCAPE)
             lock_mouse(false);
-        else if mouse_button_pressed_this_frame(SDL_BUTTON_LEFT)
+        else if mouse_button_pressed_this_frame(SDL_BUTTON_LEFT) || mouse_button_pressed_this_frame(SDL_BUTTON_RIGHT)
             lock_mouse(true);
 
         // Some debug keys.    
@@ -102,6 +112,8 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
             end    := origin + euler_forward(player.camera.rotation) * 1000.0;
             filter := b3DefaultQueryFilter();
 
+            // mware(@todo): Generalise all of this raycasting code into Phyiscs.jai
+
             RayContext :: struct
             {
                 ignoredBodyId: b3BodyId;
@@ -129,6 +141,7 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
             }
 
             ctx: RayContext;
+            ctx.ignoredBodyId = player.physics;
             b3World_CastRay(player.world.physics.physWorld, vec3_to_b3Vec3(origin), vec3_to_b3Vec3(end), filter, ray_callback, *ctx);
 
             if ctx.hit.hit
@@ -141,6 +154,17 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
                 array_add(*monkey.materials, get_asset_from_path(MaterialAsset, "Materials/SuzanneEyes"));
                 world_add_entity(player.world, monkey);
             }
+        }
+
+        if mouse_button_pressed_this_frame(SDL_BUTTON_LEFT)
+        {
+            log_core("Spawning a projectile.");
+            projectile := new_entity_in_container(*player.world.entities, ProjectileEntity);
+            forward := euler_forward(player.camera.rotation);
+            projectile.primEntity.transform.position = player.camera.position + (forward * 2);
+            projectile.direction = euler_forward(player.camera.rotation);
+            projectile.shooter = player.id;
+            world_add_entity(player.world, projectile);
         }
 
         // Update player movement based on input.
@@ -197,6 +221,7 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
         }
 
         filter := b3DefaultQueryFilter();
+        filter.maskBits = ~COLLISION_PLAYER; // mware(@todo): Players shouldn't ignore eachother, but we don't have a good way to ignore ourself right now...
         target := velocity * dt;
         delta: b3Vec3;
         planes: Plane_Callback_Data;
@@ -220,6 +245,7 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
         }
 
         transform.position += b3Vec3_to_vec3(delta);
+        player_sync_body(player);
         
         // Check if the player is grounded; if one of the planes has a normal with a sufficiently upward-facing y component, we consider the player to be grounded.
         // Also check if the player has hit a ceiling, so we can stop upward movement if they have.
@@ -274,7 +300,31 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
     {
         using player := cast(*PlayerEntity) e;
         array_free(player.materials);
+        if physics_body_valid(player.physics)
+            b3DestroyBody(player.physics);
     };
+}
+
+player_create_body :: (player: *PlayerEntity)
+{
+    bodyDef := b3DefaultBodyDef();
+    bodyDef.type     = .kinematicBody;
+    bodyDef.position = vec3_to_b3Vec3(player.transform.position);
+    bodyDef.userData = player;
+    player.physics   = xx b3CreateBody(player.world.physics.physWorld, *bodyDef);
+
+    shapeDef := b3DefaultShapeDef();
+    shapeDef.filter.categoryBits = COLLISION_PLAYER;
+    b3CreateCapsuleShape(player.physics, *shapeDef, *player.capsule);
+}
+
+player_sync_body :: (player: *PlayerEntity)
+{
+    if !physics_body_valid(player.physics)
+        player_create_body(player);
+
+    // mware(@hack): We can not bother syncing rotation because it's a symmetric capsule...
+    b3Body_SetTransform(player.physics, vec3_to_b3Vec3(player.transform.position), b3Body_GetRotation(player.physics));
 }
 
 Player_Possess_Packet :: struct @Packet
@@ -351,6 +401,90 @@ spawn_player :: (world: *World, spawnPoint: *PlayerStartEntity, member: *Lobby_M
     world_add_entity(world, player);
 
     return p;
+}
+
+respawn_player :: (player: *PlayerEntity)
+{
+    member := player.member;
+    world  := player.world;
+    world_destroy_entity(player.world, player.id);
+    new := spawn_player(world, *member);
+    possessPacket := create_packet(Player_Possess_Packet);
+    possessPacket.yourPlayer = new.id;
+    send_packet_to_steamid(*possessPacket, member.steamID);
+}
+
+ProjectileEntity :: struct @Entity @FGDIgnore
+{
+    using #as primEntity: PrimitiveEntity; @FGDIgnore
+
+    model:     Asset_Ref(ModelAsset); @FGDModel
+    materials: [..]Asset_Ref(MaterialAsset); @FGDIgnore
+    direction: Vector3; @FGDIgnore
+    speed:     float32 = 40.0; @FGDIgnore
+    lifetime:  float32 = 5; @FGDIgnore
+    shooter:   Entity_ID; @FGDIgnore
+
+    create = (e: *Entity)
+    {
+        proj := cast(*ProjectileEntity) e;
+        proj.model = get_asset_from_path(ModelAsset, "Models/Bullet");
+        array_add(*proj.materials, get_asset_from_path(MaterialAsset, "Materials/White"));
+    };
+
+    update = (e: *Entity, dt: float64)
+    {
+        if g_CurrentLobby.lobbyID != 0 && !g_CurrentLobby.isHost
+            return;
+
+        proj := cast(*ProjectileEntity) e;
+
+        proj.lifetime -= xx dt;
+        if proj.lifetime <= 0.0
+        {
+            world_destroy_entity(proj.world, e.id);
+            return;
+        }
+
+        shooterBody: Physics_Body;
+        shooter := get_entity_from_container(*proj.world.entities, proj.shooter);
+        if shooter && shooter.kind == .PlayerEntity
+            shooterBody = (cast(*PlayerEntity) shooter).physics;
+
+        translation := proj.direction * proj.speed * dt;
+        shape: b3ShapeProxy;
+        center: b3Vec3;
+        shape.points = *center;
+        shape.count  = 1;
+        shape.radius = 0.25;
+        hit := physics_sweep_world(*e.world.physics, *shape, proj.transform.position, translation, shooterBody);
+
+        proj.transform.position += translation * hit.fraction;
+
+        if !hit.hit
+            return;
+
+        if b3Shape_GetFilter(hit.shapeId).categoryBits == COLLISION_PLAYER
+        {
+            player := (cast(*PlayerEntity)b3Body_GetUserData(b3Shape_GetBody(hit.shapeId)));
+            if player && player.kind == .PlayerEntity
+                player.health -= 25;
+        }
+
+        world_destroy_entity(proj.world, e.id);
+    };
+
+    render = (e: *Entity, renderer: *Renderer)
+    {
+        proj := cast(*ProjectileEntity) e;
+        draw_model(renderer, proj.model.asset, *proj.transform, proj.materials);
+    };
+
+    destroy = (e: *Entity)
+    {
+        using proj := cast(*ProjectileEntity) e;
+        array_free(proj.materials);
+    };
 }
 
 #scope_file

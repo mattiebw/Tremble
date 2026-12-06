@@ -243,6 +243,23 @@ free_replicate_properties_packet :: (packet: *Replicate_Properties_Packet)
     array_free(packet.entities);
 }
 
+Remove_Entity_Packet :: struct @Packet
+{
+    using #as packet: Packet;
+
+    entityID: Entity_ID;
+}
+
+handle_remove_entity_packet :: (packet: *Remove_Entity_Packet)
+{
+    world_destroy_entity(*g_Game.world, packet.entityID);
+}
+
+free_remove_entity_packet :: (packet: *Remove_Entity_Packet)
+{
+    // Nothing to free for this packet type.
+}
+
 get_replicated_properties :: (entity: *Entity) -> []Replicated_Property
 {
     #insert #run -> string

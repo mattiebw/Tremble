@@ -22,11 +22,6 @@ Map_Entity_Header :: struct
     propertyCount: u32;
 }
 
-Map_Brush :: struct
-{
-
-}
-
 Map_Entity_Property :: struct
 {
     key: string;

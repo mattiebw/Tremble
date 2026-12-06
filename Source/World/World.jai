@@ -35,7 +35,7 @@ world_update :: (world: *World, dt: float64)
         if g_CurrentLobby.isHost && g_CurrentLobby.lobbyID != 0
             world_net_update(world);
     }
-    
+
     update_interpolated_replicated_values(world, NetworkTimeNow() - 0.15);
 
     update_entities(*world.entities, dt);
@@ -101,6 +101,23 @@ world_add_entity :: (world: *World, entity: *Entity)
         defer free_add_entity_packet(*packet);
         send_packet_to_lobby(*packet);
     }
+}
+
+world_destroy_entity :: (world: *World, entityID: Entity_ID)
+{
+    entity := get_entity_from_container(*world.entities, entityID);
+    if !entity
+        return;
+
+    if g_CurrentLobby.isHost && entity.replicated
+    {
+        packet := create_packet(Remove_Entity_Packet);
+        packet.entityID = entityID;
+        defer free_remove_entity_packet(*packet);
+        send_packet_to_lobby(*packet);
+    }
+
+    destroy_entity(*world.entities, entityID);
 }
 
 NET_UPDATE_TIMESTEP :: 1.0 / 20.0;

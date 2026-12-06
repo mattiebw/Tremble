@@ -44,6 +44,37 @@ physics_state_destroy :: (state: *Physics_State)
     }
 }
 
+Sweep_Result :: struct
+{
+    ignoredBodyId: b3BodyId;
+    hit:           bool;
+    fraction:      float32 = 1.0;
+    normal:        b3Vec3;
+    shapeId:       b3ShapeId;
+}
+
+physics_sweep_callback :: (shapeId: b3ShapeId, point: b3Pos, normal: b3Vec3, fraction: float32,
+    userMaterialId: u64, triIndex: s32, childIndex: s32, ctx: *void) -> float32 #c_call
+{
+    result: *Sweep_Result = xx ctx;
+    if b3Shape_GetBody(shapeId) == result.ignoredBodyId
+        return -1.0;
+
+    result.hit      = true;
+    result.fraction = fraction;
+    result.normal   = normal;
+    result.shapeId  = shapeId;
+    return fraction; // clip the cast so we end up with the closest hit
+}
+
+physics_sweep_world :: (physics: *Physics_State, shape: *b3ShapeProxy, from: Vector3, translation: Vector3, ignore: b3BodyId) -> Sweep_Result
+{
+    result: Sweep_Result;
+    result.ignoredBodyId = ignore;
+    b3World_CastShape(physics.physWorld, vec3_to_b3Vec3(from), shape, vec3_to_b3Vec3(translation), b3DefaultQueryFilter(), physics_sweep_callback, *result);
+    return result;
+}
+
 physics_body_valid :: inline (body: Physics_Body) -> valid: bool
 {
     return b3Body_IsValid(body);
@@ -90,6 +121,8 @@ operator == :: (a: b3BodyId, b: b3BodyId) -> bool #c_call
 
 PHYS_SUBSTEPS: s32 : 4;
 PHYS_TIMESTEP: float64 : 1.0 / 60.0;
+
+COLLISION_PLAYER : u64 : 0x2;
 
 LOG_SECTION_PHYSICS := Log_Section.{name = "Physics"};
 
