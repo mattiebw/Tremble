@@ -35,6 +35,8 @@ world_update :: (world: *World, dt: float64)
         if g_CurrentLobby.isHost && g_CurrentLobby.lobbyID != 0
             world_net_update(world);
     }
+    
+    update_interpolated_replicated_values(world, NetworkTimeNow() - 0.15);
 
     update_entities(*world.entities, dt);
 }

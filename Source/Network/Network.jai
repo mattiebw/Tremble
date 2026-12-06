@@ -16,6 +16,10 @@ Lobby :: struct
 
 g_CurrentLobby: Lobby;
 g_LocalMember:  Lobby_Member;
+g_ClockOffset:  float64;
+g_ClockSynced:  bool;
+g_BestRTT:      float64;
+g_TimeSyncIn:   float32;
 
 init_network :: () -> bool
 {
@@ -28,8 +32,18 @@ init_network :: () -> bool
     return true;
 }
 
-network_update :: ()
+network_update :: (dt: float64)
 {
+    if g_CurrentLobby.lobbyID != 0 && !g_CurrentLobby.isHost
+    {
+        g_TimeSyncIn -= xx dt;
+        if g_TimeSyncIn <= 0.0
+        {
+            g_TimeSyncIn = 1.0;
+            send_time_request();
+        }
+    }
+
     steam_update();
 }
 
@@ -55,6 +69,81 @@ lobby_get_member_by_steamid :: (lobby: *Lobby, steamID: u64) -> member: *Lobby_M
     }
 
     return null;
+}
+
+reset_clock_sync :: ()
+{
+    g_ClockOffset = 0.0;
+    g_ClockSynced = false;
+    g_BestRTT     = 0.0;
+}
+
+Time_Request_Packet :: struct @Packet
+{
+    using #as base: Packet;
+
+    requester:  u64;
+    clientTime: float64;
+}
+
+handle_time_request_packet :: (packet: *Time_Request_Packet)
+{
+    reply := create_packet(Time_Reply_Packet);
+    reply.clientSent = packet.clientTime;
+    reply.hostTime   = LocalTimeNow();
+    send_packet_to_steamid(*reply, packet.requester);
+}
+
+free_time_request_packet :: (packet: *Time_Request_Packet)
+{
+    // Nothing to free for this packet type.
+}
+
+send_time_request :: ()
+{
+    request := create_packet(Time_Request_Packet);
+    request.requester  = g_LocalSteamID;
+    request.clientTime = LocalTimeNow();
+    send_packet_to_host(*request, reliable = false);
+}
+
+Time_Reply_Packet :: struct @Packet
+{
+    using #as base: Packet;
+
+    clientSent: float64;
+    hostTime:   float64;
+}
+
+handle_time_reply_packet :: (packet: *Time_Reply_Packet)
+{
+    now := LocalTimeNow();
+    rtt := now - packet.clientSent;
+
+    // High RTTs are likely anomalous, so we ignore them.
+    if g_ClockSynced && rtt > g_BestRTT * 1.5
+        return;
+
+    if !g_ClockSynced || rtt < g_BestRTT
+        g_BestRTT = rtt;
+
+    g_ClockOffset = packet.hostTime + (rtt * 0.5) - now;
+    g_ClockSynced = true;
+}
+
+free_time_reply_packet :: (packet: *Time_Reply_Packet)
+{
+    // Nothing to free for this packet type.
+}
+
+LocalTimeNow :: () -> time: float64 #expand
+{
+    return to_float64_seconds(current_time_monotonic());
+}
+
+NetworkTimeNow :: () -> time: float64
+{
+    return LocalTimeNow() + g_ClockOffset;
 }
 
 LOG_SECTION_NETWORK := Log_Section.{name = "Network"};

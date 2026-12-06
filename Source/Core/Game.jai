@@ -132,8 +132,29 @@ run_game :: (using game: *Game)
 
 update_game :: (using game: *Game)
 {
+    end := current_time_monotonic();
+    deltaTime = to_float64_seconds(end - lastFrameEnd);
+    lastFrameEnd = end;
+
+    dtSamples[dtSampleIndex] = xx deltaTime;
+    dtSampleIndex = (dtSampleIndex + 1) % DT_SAMPLES;
+    fpsTimer += xx deltaTime;
+
+    if fpsTimer >= PRINT_FPS_EVERY_N_SECONDS
+    {
+        sum := 0.0;
+        for dtSamples
+            sum += it;
+        avg := sum / DT_SAMPLES;
+        prevTrailingWidth := context.print_style.default_format_float.trailing_width;
+        context.print_style.default_format_float.trailing_width = 0;
+        log_core("FPS: %", 1.0 / avg);
+        context.print_style.default_format_float.trailing_width = prevTrailingWidth;
+        fpsTimer = 0.0;
+    }
+
     update_input();
-    network_update();
+    network_update(deltaTime);
 
     event: SDL_Event;
     while SDL_PollEvent(*event)
@@ -174,27 +195,6 @@ update_game :: (using game: *Game)
     }
 
     update_mouse_delta();
-
-    end := current_time_monotonic();
-    deltaTime = to_float64_seconds(end - lastFrameEnd);
-    lastFrameEnd = end;
-
-    dtSamples[dtSampleIndex] = xx deltaTime;
-    dtSampleIndex = (dtSampleIndex + 1) % DT_SAMPLES;
-    fpsTimer += xx deltaTime;
-
-    if fpsTimer >= PRINT_FPS_EVERY_N_SECONDS
-    {
-        sum := 0.0;
-        for dtSamples
-            sum += it;
-        avg := sum / DT_SAMPLES;
-        prevTrailingWidth := context.print_style.default_format_float.trailing_width;
-        context.print_style.default_format_float.trailing_width = 0;
-        log_core("FPS: %", 1.0 / avg);
-        context.print_style.default_format_float.trailing_width = prevTrailingWidth;
-        fpsTimer = 0.0;
-    }
 
     world_update(*world, deltaTime);
 }

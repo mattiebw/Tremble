@@ -3,37 +3,18 @@ PlayerStartEntity :: struct @Entity @Size:-8,0,-8,8,32,8
     using #as primEntity: PrimitiveEntity; @FGDIgnore
 }
 
-Player_Movement_Packet :: struct @Packet
+Player_Look_Rotation :: struct
 {
-    using #as base: Packet;
-
-    playerId: Entity_ID;
-    position: Vector3;
-    rotation: Vector3;
-    velocity: Vector3;
-    grounded: bool;
+    angles: Vector3;
 }
 
-handle_player_movement_packet :: (packet: *Player_Movement_Packet)
+lerp :: (a: Player_Look_Rotation, b: Player_Look_Rotation, t: float32) -> result: Player_Look_Rotation
 {
-    player := get_entity_from_container(*g_Game.world.entities, packet.playerId);
-    if !player || player.kind != .PlayerEntity
-    {
-        log_core_error("Received Player_Movement_Packet for invalid player entity ID %.", packet.playerId);
-        return;
-    }
-
-    p := cast(*PlayerEntity) player;
-    // mware(@todo): At least verify that the packet is coming from the player that owns this entity...
-    p.transform.position = packet.position;
-    p.camera.rotation = packet.rotation;
-    p.velocity = packet.velocity;
-    p.grounded = packet.grounded;
-}
-
-free_player_movement_packet :: (packet: *Player_Movement_Packet)
-{
-    // Nothing to free for this packet type.
+    result: Player_Look_Rotation;
+    result.angles.x = lerp_angle(a.angles.x, b.angles.x, t);
+    result.angles.y = lerp_angle(a.angles.y, b.angles.y, t);
+    result.angles.z = lerp_angle(a.angles.z, b.angles.z, t);
+    return result;
 }
 
 PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
@@ -53,8 +34,9 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
     member:       Lobby_Member;                 @Replicated @FGDIgnore
     netUpdateIn:  float64 = 0.0;                @FGDIgnore // Time until the next network update is sent for this player.
     local:        bool = false;                 @FGDIgnore
-    grounded:     bool = false;                 @FGDIgnore
-    velocity:     Vector3 = .{0, 0, 0};         @FGDIgnore
+    grounded:     bool = false;                 @Replicated @OwnerAuth @FGDIgnore
+    velocity:     Vector3 = .{0, 0, 0};         @Replicated @OwnerAuth @Interp @FGDIgnore
+    lookRot:      Player_Look_Rotation;         @Replicated @OwnerAuth @Interp @FGDIgnore
     eyeline:      Vector3 = .{0, 3, 0};         @"?Offset from the players position to the eyeline, in world units."
     materials:    [..]Asset_Ref(MaterialAsset); @"?Materials to use for the player model, separated by semicolons."
     model:        Asset_Ref(ModelAsset);        @FGDModel @"?Path to the model for the player."
@@ -78,7 +60,11 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
         using player := cast(*PlayerEntity) e;
 
         if !local
+        {
+            camera.rotation      = lookRot.angles;
+            transform.rotation.y = lookRot.angles.y;
             return;
+        }
 
         if key_is_pressed_this_frame(.ESCAPE)
             lock_mouse(false);
@@ -87,7 +73,10 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
 
         // Some debug keys.    
         if key_is_pressed_this_frame(.F1)
+        {
             log_core("Player position: %, rotation: %", player.transform.position, player.transform.rotation);
+            log_core("player id: %", player.id);
+        }
         if key_is_pressed_this_frame(.F2)
             world_change_map(player.world, get_asset_from_path(MapAsset, "Maps/TexturedTest"));
         if key_is_pressed_this_frame(.F3)
@@ -250,16 +239,12 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
         if ceiling && velocity.y > 0
             velocity.y = 0;
 
+        lookRot.angles = camera.rotation;
+
         netUpdateIn -= dt;
         if !g_CurrentLobby.isHost && g_CurrentLobby.lobbyID != 0 && netUpdateIn <= 0.0
         {
-            packet := create_packet(Player_Movement_Packet);
-            packet.playerId = player.id;
-            packet.position = transform.position;
-            packet.rotation = camera.rotation;
-            packet.velocity = velocity;
-            packet.grounded = grounded;
-            send_packet_to_host(*packet, reliable = false);
+            send_owned_state_to_host(player);
             netUpdateIn = NET_UPDATE_TIMESTEP;
         }
 
@@ -322,7 +307,12 @@ spawn_players :: (world: *World)
     for g_CurrentLobby.members
     {
         if it.steamID != g_LocalSteamID
+        {
             spawn_player(world, *it);
+            possessPacket := create_packet(Player_Possess_Packet);
+            possessPacket.yourPlayer = it.playerEntity;
+            send_packet_to_steamid(*possessPacket, it.steamID);
+        }
     }
 }
 
@@ -357,6 +347,7 @@ spawn_player :: (world: *World, spawnPoint: *PlayerStartEntity, member: *Lobby_M
     p.local = member.steamID == g_LocalSteamID;
     p.owner = member.steamID;
     p.member = member.*;
+    member.playerEntity = player.id;
     world_add_entity(world, player);
 
     return p;

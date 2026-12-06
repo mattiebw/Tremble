@@ -79,13 +79,14 @@ Destroy_Function     :: #type (e: *Entity);
 // The base entity type.
 Entity :: struct @Entity @FGDIgnore
 {
-    id:         Entity_ID;     @FGDIgnore
-    kind:       Entity_Kind;   @FGDIgnore
-    world:      *World;        @FGDIgnore
-    owner:      u64;           @Replicated @FGDIgnore // The SteamID of the player that owns this entity, if any. (0 if no owner.)
-    replicated: bool = false;  @FGDIgnore
-    fromMap:    bool = false;  @FGDIgnore // If true, the entity was created from loading a map, meaning we don't need to replicate its creation.
-    propHashes: [..]u32;       @FGDIgnore
+    id:         Entity_ID;        @FGDIgnore
+    kind:       Entity_Kind;      @FGDIgnore
+    world:      *World;           @FGDIgnore
+    owner:      u64;              @Replicated @FGDIgnore // The SteamID of the player that owns this entity, if any. (0 if no owner.)
+    replicated: bool = false;     @FGDIgnore
+    fromMap:    bool = false;     @FGDIgnore // If true, the entity was created from loading a map, meaning we don't need to replicate its creation.
+    lerpTracks: [..]Interp_Track; @FGDIgnore // The interpolation tracks for this entity's interpolated replicated properties.
+    propHashes: [..]u32;          @FGDIgnore
 
     create:     Create_Function;      @FGDIgnore
     update:     Update_Function;      @FGDIgnore
@@ -102,6 +103,25 @@ Transform :: struct
     position: Vector3;
     rotation: Vector3;
     scale:    Vector3 = .{1, 1, 1};
+}
+
+lerp_angle :: (a: float32, b: float32, t: float32) -> float32
+{
+    delta := b - a;
+    delta -= 360.0 * floor((delta + 180.0) / 360.0); // wrap to -180, 180
+    return a + delta * t;
+}
+
+lerp :: (a: Transform, b: Transform, t: float32) -> Transform
+{
+    // log("lerp between % and % with t = %", a.position, b.position, t);
+    out: Transform;
+    out.position   = lerp(a.position, b.position, t);
+    out.scale      = lerp(a.scale, b.scale, t);
+    out.rotation.x = lerp_angle(a.rotation.x, b.rotation.x, t);
+    out.rotation.y = lerp_angle(a.rotation.y, b.rotation.y, t);
+    out.rotation.z = lerp_angle(a.rotation.z, b.rotation.z, t);
+    return out;
 }
 
 transform_forward :: (t: *Transform) -> Vector3
@@ -136,8 +156,11 @@ PrimitiveEntity :: struct @Entity @FGDIgnore
 {
     using #as entity: Entity;
 
-    transform: Transform; @FGDIgnore // Ignored in FGD, as the transform is handled by the map processor.
+    transform: Transform; @FGDIgnore  // Ignored in FGD, as the transform is handled by the map processor.
                           @Replicated
+                          @Interp
+                          @OwnerAuth
+
     tint: Vector4 = .{1, 1, 1, 1}; @"?Tint of the entity, in RGBA format. (0-1)"
 
     physics: Physics_Body; @FGDIgnore
@@ -212,10 +235,15 @@ init_entity :: ($Kind: Type, e: *Kind, id: Entity_ID = 0)
     e.kind = entity_kind_of(Kind);
     if e.create
         e.create(e);
-    repped := get_replicated_properties(e);
-    array_resize(*e.propHashes, repped.count);
-    for *repped
-        e.propHashes[it_index] = HashProperty(e, it);
+    init_entity_for_replication(e);
+}
+
+free_entity :: (e: *Entity)
+{
+    if e.destroy
+        e.destroy(e);
+    array_free(e.propHashes);
+    array_free(e.lerpTracks);
 }
 
 // The new entity functions will allocate and initialise a new entity of a given Type or Entity_Kind in the given Entity_Container, and return a pointer to it.
@@ -338,7 +366,8 @@ update_entities :: (container: *Entity_Container, dt: float64)
 
 net_update_entities :: (container: *Entity_Container)
 {
-    packet := create_packet(Replicate_Properties_Packet);
+    packet      := create_packet(Replicate_Properties_Packet);
+    packet.time  = NetworkTimeNow();
     defer free_replicate_properties_packet(*packet);
 
     #insert #run -> string
@@ -401,7 +430,7 @@ destroy_entity :: (container: *Entity_Container, id: Entity_ID)
         for 1..Entity_Types.count-1
         {
             name := to_lower_copy(tprint("%", Entity_Types[it]));
-            append(*builder, tprint("case %;\n  e := bucket_array_find_pointer(*container.%_bucket, locator.locator);\n  array_free(e.propHashes);\nif e.destroy\n    e.destroy(e);\n  bucket_array_remove(*container.%_bucket, locator.locator);\n  table_remove(*container.id_to_locator, id);\n", EntityNameHash(tprint("%", Entity_Types[it])), name, name));
+            append(*builder, tprint("case %;\n  e := bucket_array_find_pointer(*container.%_bucket, locator.locator);\n  free_entity(e);\n  bucket_array_remove(*container.%_bucket, locator.locator);\n  table_remove(*container.id_to_locator, id);\n", EntityNameHash(tprint("%", Entity_Types[it])), name, name));
         }
         append(*builder, "case; return;\n}");
 
@@ -423,7 +452,7 @@ destroy_entity_container :: (container: *Entity_Container)
         for 1..Entity_Types.count-1
         {
             name := to_lower_copy(tprint("%", Entity_Types[it]));
-            append(*builder, tprint("for *container.%_bucket\n{\n  array_free(it.propHashes);\n  if it.destroy\n    it.destroy(it);\n}\nbucket_array_reset(*container.%_bucket);\n", name, name));
+            append(*builder, tprint("for *container.%_bucket\n{\n  free_entity(it);\n}\nbucket_array_reset(*container.%_bucket);\n", name, name));
         }
 
         str := builder_to_string(*builder);

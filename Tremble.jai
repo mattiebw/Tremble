@@ -18,10 +18,13 @@ INTERMEDIATE_DIR   :: "Build/Intermediates";
 Codegen_Entity_Replicated_Property :: struct
 {
     name:      string;
+    typeName:  string;
     id:        u32;
     offset:    s32;
     size:      s32;
     canMemcpy: bool;
+    interped:  bool;
+    ownerAuth: bool;
 }
 
 Codegen_Entity :: struct
@@ -262,10 +265,21 @@ add_entity_replicated_props :: (structInfo: *Type_Info_Struct, entity: *Codegen_
         {
             prop: Codegen_Entity_Replicated_Property;
             prop.name      = it.name;
+            typeNameBuilder: String_Builder;
+            print_type_to_builder(*typeNameBuilder, it.type);
+            prop.typeName  = builder_to_string(*typeNameBuilder);
             prop.id        = xx native_XXH32(it.name.data, xx it.name.count, 0);
             prop.offset    = xx it.offset_in_bytes;
             prop.size      = xx it.type.runtime_size;
             prop.canMemcpy = type_is_valid_for_direct_replication(it.type);
+
+            wantsInterped := array_find(it.notes, "Interp");
+            if wantsInterped && !prop.canMemcpy
+                compiler_report(tprint("Property % in entity % is marked as Replicated and Interp, but it cannot valid for direct replication. Only properties that can be directly replicated can be interpolated.", prop.name, structInfo.name));
+            prop.interped = wantsInterped;
+
+            prop.ownerAuth = array_find(it.notes, "OwnerAuth");
+
             array_add(*entity.replicatedProps, prop);
         }
     }
@@ -350,8 +364,25 @@ do_codegen :: (w: Workspace, withTests: bool)
     {
         append(*typesBuilder, tprint("%_Replicated_Properties :: Replicated_Property.[\n", ent.entityType.defined_type.name));
         for ent.replicatedProps
-            append(*typesBuilder, tprint("    {name = \"%\", type = type_of(%.%), id = %, offset = %, size = %, canMemcpy = %},\n", it.name, ent.entityType.defined_type.name, it.name, it.id, it.offset, it.size, it.canMemcpy));
+        {
+            append(*typesBuilder, tprint("    {name = \"%\", type = type_of(%.%), id = %, offset = %, size = %, canMemcpy = %, lerpFunc = %, ownerAuth = %},\n", 
+                it.name, ent.entityType.defined_type.name, it.name, it.id, it.offset, it.size, it.canMemcpy, ifx it.interped then tprint("Lerp_Thunk(%).proc", it.typeName) else "null", it.ownerAuth));
+        }
         append(*typesBuilder, "];\n");
+        append(*typesBuilder, tprint("#assert %_Replicated_Properties.count <= 256 \"There can't be more than 256 replicated properties per entity, as they are indexed by a u8\";\n", ent.entityType.defined_type.name));
+
+        // if hasLerpedProps
+        // {
+        //     append(*typesBuilder, tprint("%_Lerped_Property_Store :: struct {\n", ent.entityType.defined_type.name));
+        //     for ent.replicatedProps
+        //     {
+        //         if !it.interped
+        //             continue;
+        //         append(*typesBuilder, tprint("    %: [LERP_STORAGE_SIZE]%;\n", it.name, it.typeName));
+        //         append(*typesBuilder, tprint("    %_last: s32;\n", it.name));
+        //     }
+        //     append(*typesBuilder, "};\n");
+        // }
     }
 
     append(*typesBuilder, "Asset_Types :: Type.[\n");

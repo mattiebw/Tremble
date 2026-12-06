@@ -1,17 +1,141 @@
+Lerp_Func :: #type (out: *void, inA: *void, inB: *void, t: float32);
+
+Lerp_Thunk :: struct(T: Type)
+{
+    proc :: (out: *void, inA: *void, inB: *void, t: float32)
+    {
+        (cast(*T)out).* = lerp((cast(*T)inA).*, (cast(*T)inB).*, t);
+    };
+}
+
 Replicated_Property :: struct
 {
     name:      string;
+    lerpFunc:  Lerp_Func;
     id:        u32;
     type:      Type;
     offset:    s32;
     size:      s32;
     canMemcpy: bool;
+    ownerAuth: bool;
 }
 
 Replicated_Property_Data :: struct
 {
-    dataIndex: u32;    // Index into the replicated property array for the entity.
-    data:      string; // The actual data for the property, which is a raw byte array (stored as a string because it's convenient).
+    data:      string;  // The actual data for the property, which is a raw byte array (stored as a string because it's convenient).
+    dataIndex: u8;      // Index into the replicated property array for the entity.
+}
+
+LERP_STORAGE_SIZE :: 4;
+
+Interp_Track :: struct
+{
+    times:     [LERP_STORAGE_SIZE]float64;
+    data:      *u8;
+    propIndex: u32;
+    head:      u8;
+    count:     u8;
+}
+
+init_entity_for_replication :: (entity: *Entity)
+{
+    replicatedProps := get_replicated_properties(entity);
+    for replicatedProps
+    {
+        if it.lerpFunc != null
+        {
+            interpTrack: Interp_Track;
+            interpTrack.data      = alloc(it.size * LERP_STORAGE_SIZE);
+            interpTrack.propIndex = xx it_index;
+            array_add(*entity.lerpTracks, interpTrack);
+        }
+    }
+    array_resize(*entity.propHashes, get_replicated_properties(entity).count);
+}
+
+lerp_track_find :: (entity: *Entity, propIndex: u32) -> track: *Interp_Track
+{
+    for *entity.lerpTracks
+    {
+        if it.propIndex == propIndex
+            return it;
+    }
+    return null;
+}
+
+lerp_track_write :: (track: *Interp_Track, data: *void, size: s32, time: float64)
+{
+    track.head = (track.head + 1) % LERP_STORAGE_SIZE;
+    track.times[track.head] = time;
+    memcpy(track.data + (track.head * size), data, size);
+    track.count = min(track.count + 1, LERP_STORAGE_SIZE);
+}
+
+lerp_track_push :: (track: *Interp_Track, data: *void, size: s32, time: float64)
+{
+    if track.count > 0
+    {
+        last := track.times[track.head];
+        // If there is at least one item in the track, and the time of that is later than the time we're 
+        // trying to push, then we don't want to push it.
+        if time <= last
+            return;
+
+        // After a long gap (value unchanged, so not sent), hold the old value until
+        // just before the new one instead of interpolating across the whole gap.
+        if time - last > NET_UPDATE_TIMESTEP * 2.5
+            lerp_track_write(track, track.data + (track.head * size), size, time - NET_UPDATE_TIMESTEP);
+    }
+
+    lerp_track_write(track, data, size, time);
+}
+
+lerp_track_sample :: (entity: *Entity, track: *Interp_Track, property: *Replicated_Property, time: float64)
+{
+    if track == null || track.count == 0 // If no track or no samples, then we can't do anything.
+        return;
+    
+    out := (cast(*u8)entity) + property.offset;
+
+    // Initialise the index of the sample newer than our target time to the head of the track,
+    // as that will always be the newest sample.
+    newer := track.head;
+
+    // Now go back through the track until we find the first sample older than our target time. Then we can sample between
+    // the older and newer sample to get the interpolated value at the target time.
+    for 0..track.count - 1
+    {
+        // Find the index N samples back from the head of the track, wrapping around if necessary.
+        older := (track.head - it + LERP_STORAGE_SIZE) % LERP_STORAGE_SIZE;
+
+        if track.times[older] <= time
+        {
+            // Older sample is older than our target time, so we've found where we need to sample.
+            if older == newer
+            {
+                // If the older sample is the same as the newer sample, then we can't interpolate. This will happen if 
+                // we haven't got a sample newer than what we're looking for.
+                memcpy(out, track.data + (older * property.size), property.size);
+                // if key_is_pressed(.K)
+                //     log_core("newest sample is older than target time; diff = %", time - track.times[older]);
+            }
+            else
+            {
+                // We have two samples, so we can interpolate between them.
+                t := (time - track.times[older]) / (track.times[newer] - track.times[older]);
+                property.lerpFunc(out, track.data + (older * property.size), track.data + (newer * property.size), xx t);
+            }
+            return;
+        }
+
+        // If we haven't found an older sample yet, then the older sample becomes the newer sample for the next iteration.
+        newer = older;
+    }
+
+    // if key_is_pressed(.K)
+    //     log_core("All samples in the track are newer than the target time.");
+    // If we get here, then all samples in the track are newer than our target time, so we just use the oldest sample.
+    memcpy(out, track.data + (newer * property.size), property.size);
 }
 
 Add_Entity_Packet :: struct @Packet
@@ -21,6 +145,7 @@ Add_Entity_Packet :: struct @Packet
     kind:              Entity_Kind;
     entityID:          Entity_ID;
     initialProperties: [..]Replicated_Property_Data;
+    time:              float64; // The time at which this entity was replicated, used for interpolation.
 }
 
 handle_add_entity_packet :: (packet: *Add_Entity_Packet)
@@ -33,7 +158,7 @@ handle_add_entity_packet :: (packet: *Add_Entity_Packet)
     }
     world_add_entity(*g_Game.world, entity);
 
-    apply_property_data(entity, packet.initialProperties);
+    apply_property_data(entity, packet.initialProperties, packet.time, .Spawn);
 }
 
 free_add_entity_packet :: (packet: *Add_Entity_Packet)
@@ -74,10 +199,22 @@ Replicate_Properties_Packet :: struct @Packet
     using #as packet: Packet;
 
     entities: [..]Replicate_Properties_Entry;
+    time:     float64; // The time at which this packet was constructed, used for interpolation.
+}
+
+Property_Source :: enum u8
+{
+    Spawn;
+    FromHost;
+    FromOwner;
 }
 
 handle_replicate_properties_packet :: (packet: *Replicate_Properties_Packet)
 {
+    source := Property_Source.FromHost;
+    if g_CurrentLobby.isHost
+        source = Property_Source.FromOwner;
+
     for packet.entities
     {
         entity := get_entity_from_container(*g_Game.world.entities, it.entityID);
@@ -87,10 +224,10 @@ handle_replicate_properties_packet :: (packet: *Replicate_Properties_Packet)
             continue;
         }
 
-        if entity.owner == g_LocalSteamID
+        if source == .FromOwner && entity.owner == g_LocalSteamID
             continue;
 
-        apply_property_data(entity, it.properties);
+        apply_property_data(entity, it.properties, packet.time, source);
     }
 }
 
@@ -131,12 +268,18 @@ HashProperty :: (entity: *Entity, prop: *Replicated_Property) -> hash: u32
     return native_XXH32(cast(*u8)entity + prop.offset, xx prop.size, 0);
 }
 
-get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Property_Data, $OnlyChanged: bool) -> bool
+get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Property_Data, $OnlyChanged: bool, $OwnedOnly: bool) -> bool
 {
     replicatedProps := get_replicated_properties(entity);
 
     for *replicatedProps
     {
+        #if OwnedOnly
+        {
+            if !it.ownerAuth || entity.owner != g_LocalSteamID
+                continue;
+        }
+
         #if OnlyChanged
         {
             // Hash the property value...
@@ -176,7 +319,7 @@ get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Pro
     return true;
 }
 
-replicate_entity :: (entity: *Entity, packet: *Replicate_Properties_Packet, $OnlyChanged: bool) -> success: bool
+replicate_entity :: (entity: *Entity, packet: *Replicate_Properties_Packet, $OnlyChanged: bool, $OwnedOnly: bool = false) -> success: bool
 {
     if !entity.replicated
         return false;
@@ -184,13 +327,26 @@ replicate_entity :: (entity: *Entity, packet: *Replicate_Properties_Packet, $Onl
     entityEntry: Replicate_Properties_Entry;
     entityEntry.entityID = entity.id;
 
-    if !get_replication_data_for_entity(entity, *entityEntry.properties, OnlyChanged)
+    if !get_replication_data_for_entity(entity, *entityEntry.properties, OnlyChanged, OwnedOnly)
         return false;
 
     if entityEntry.properties.count > 0
         array_add(*packet.entities, entityEntry);
 
     return true;
+}
+
+send_owned_state_to_host :: (entity: *Entity)
+{
+    if !g_ClockSynced
+        return; // We won't sync until the clock is synced.
+
+    packet := create_packet(Replicate_Properties_Packet);
+    defer free_replicate_properties_packet(*packet);
+    packet.time = NetworkTimeNow();
+
+    if replicate_entity(entity, *packet, false, true) && packet.entities.count > 0
+        send_packet_to_host(*packet, reliable = false);
 }
 
 serialise_asset_ref :: (out: *String_Builder, inRef: Asset_Ref($T)) -> success: bool
@@ -422,13 +578,13 @@ deserialise_type :: (out: *void, typeInfo: *Type_Info, data: *string) -> success
     return true;
 }
 
-apply_property_data :: (entity: *Entity, propData: []Replicated_Property_Data)
+apply_property_data :: (entity: *Entity, propData: []Replicated_Property_Data, time: float64, source: Property_Source)
 {
     replicatedProps := get_replicated_properties(entity);
 
     for propData
     {
-        if it.dataIndex < 0 || it.dataIndex >= replicatedProps.count
+        if it.dataIndex >= replicatedProps.count
         {
             log_network_error("Received property data for entity % with invalid property index % (max is %)", entity.id, it.dataIndex, replicatedProps.count - 1);
             continue;
@@ -436,8 +592,40 @@ apply_property_data :: (entity: *Entity, propData: []Replicated_Property_Data)
 
         prop: *Replicated_Property = *(replicatedProps[it.dataIndex]);
 
+        if source == .FromOwner && !prop.ownerAuth
+        {
+            log_network_error("Received property data for entity % with property % that is not owner-authoritative, but the data was sent from the owner", entity.id, prop.name);
+            continue;
+        }
+
+        // mware(@todo): We should avoid echoing back property data to the owner if it is owner-authoritative, as they are the ones providing the data!
+        if source == .FromHost && prop.ownerAuth && entity.owner == g_LocalSteamID
+            continue;
+        
         // Apply the property data based on its type.
-        if replicatedProps[it.dataIndex].canMemcpy
+        if prop.lerpFunc != null
+        {
+            if it.data.count != prop.size
+            {
+                log_network_error("Received property data for entity % with invalid property size % (expected %)", entity.id, it.data.count, prop.size);
+                continue;
+            }
+
+            // If the property is interpolated, we need to add it to the interpolation track.
+            track := lerp_track_find(entity, it.dataIndex);
+            if track == null
+            {
+                log_network_error("Received property data for entity % with interpolated property % but no interpolation track was found", entity.id, prop.name);
+                continue;
+            }
+
+            lerp_track_push(track, it.data.data, prop.size, time);
+
+            // If the source is spawning, then this is the first sample, meaning we need to also immediately apply the value.
+            if source == .Spawn
+                memcpy(cast(*u8)entity + prop.offset, it.data.data, prop.size);
+        }
+        else if prop.canMemcpy
         {
             if it.data.count != prop.size
             {
@@ -463,8 +651,9 @@ create_add_entity_packet :: (entity: *Entity) -> packet: Add_Entity_Packet
     packet := create_packet(Add_Entity_Packet);
     packet.kind     = entity.kind;
     packet.entityID = entity.id;
+    packet.time     = NetworkTimeNow();
     props := get_replicated_properties(entity);
-    get_replication_data_for_entity(entity, *packet.initialProperties, false);
+    get_replication_data_for_entity(entity, *packet.initialProperties, false, false);
     return packet;
 }
 
@@ -495,6 +684,7 @@ replicate_current_world_state_to_member :: (member: *Lobby_Member)
 
     // And look for all entities that are from the map that need to have their replicated properties synced.
     mapEntsSyncPacket: Replicate_Properties_Packet = create_packet(Replicate_Properties_Packet);
+    mapEntsSyncPacket.time = NetworkTimeNow();
     defer free_replicate_properties_packet(*mapEntsSyncPacket);
     #insert #run -> string
     {
@@ -507,6 +697,44 @@ replicate_current_world_state_to_member :: (member: *Lobby_Member)
     };
     log_network("sending map entity sync packet to % with % entities", member.name, mapEntsSyncPacket.entities.count);
     send_packet_to_steamid(*mapEntsSyncPacket, member.steamID);
+}
+
+interpolate_entity :: (entity: *Entity, time: float64)
+{
+    repped := get_replicated_properties(entity);
+    for *entity.lerpTracks
+    {
+        prop := *repped[it.propIndex];
+        // if key_is_pressed(.K)
+        //     log_network("Interpolating property % of entity % at time % (track has % samples, head is at %)", prop.name, entity.id, time, it.count, it.head);
+        if (prop.ownerAuth && entity.owner == g_LocalSteamID)
+        {
+            // if key_is_pressed(.K)
+            //     log_network("Skipping interpolation for owner-authoritative property % of entity % because we are the owner", prop.name, entity.id);
+            continue; // Don't interpolate owner-authoritative properties for the owner.
+        }
+        if (!prop.ownerAuth || !entity.owner) && (g_CurrentLobby.isHost || g_CurrentLobby.lobbyID == 0)
+        {
+            // if key_is_pressed(.K)
+            //     log_network("Skipping interpolation for host-authoritative property % of entity % because we are the host", prop.name, entity.id);
+            continue; // Don't interpolate host-authoritative properties for the host.
+        }
+        lerp_track_sample(entity, it, prop, time);
+    }
+}
+
+update_interpolated_replicated_values :: (world: *World, time: float64)
+{
+    container := *world.entities;
+    #insert #run -> string
+    {
+        builder: String_Builder;
+        for 1..Entity_Types.count-1
+            append(*builder, tprint("for *ent: container.%_bucket\n  interpolate_entity(ent, time);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
+
+        str := builder_to_string(*builder);
+        return str;
+    };
 }
 
 #scope_file

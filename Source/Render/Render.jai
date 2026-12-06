@@ -441,6 +441,34 @@ euler_to_quaternion :: (euler: Vector3) -> Quaternion
     return q;
 }
 
+quaternion_to_euler :: (q: Quaternion) -> Vector3
+{
+    euler: Vector3;
+    sin_yaw := 2 * (q.w*q.y - q.z*q.x);
+
+    if sin_yaw > 0.9999 || sin_yaw < -0.9999
+    {
+        // Gimbal lock: pitch and roll share an axis, so put it all in pitch.
+        side: float = 1;
+        if sin_yaw < 0  side = -1;
+
+        euler.x = 2 * atan2(q.x, q.w);
+        euler.y = side * PI / 2;
+        euler.z = 0;
+    }
+    else
+    {
+        euler.x = atan2(2 * (q.w*q.x + q.y*q.z), 1 - 2 * (q.x*q.x + q.y*q.y));
+        euler.y = asin(sin_yaw);
+        euler.z = atan2(2 * (q.w*q.z + q.x*q.y), 1 - 2 * (q.y*q.y + q.z*q.z));
+    }
+
+    euler.x = RadToDeg(euler.x);
+    euler.y = RadToDeg(euler.y);
+    euler.z = RadToDeg(euler.z);
+    return euler;
+}
+
 // Copied from glm: 
 // https://github.com/g-truc/glm/blob/6f14f4792a0cde5d0cf2c910506724d61cb95834/glm/gtx/euler_angles.inl#L605
 euler_to_rotation_matrix :: (euler: Vector3) -> Matrix4
