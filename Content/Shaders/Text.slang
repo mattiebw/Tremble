@@ -12,19 +12,20 @@ struct TextVertexOutput
     float2 uv       : TEXCOORD0;
 };
 
-struct Transform
+struct Constants
 {
     row_major float4x4 model;
     row_major float4x4 mvp;
+    float time;
 }
 
-[[vk::binding(0)]] ConstantBuffer<Transform> gTransform;
+[[vk::binding(0)]] ConstantBuffer<Constants> gConstants;
 [[vk::binding(1)]] Sampler2D gAtlas;
 
 [shader("vertex")]
 TextVertexOutput vertexMain(TextVertexInput input)
 {
-    precise float4 worldPos = mul(gTransform.mvp, float4(input.position, 1.0));
+    precise float4 worldPos = mul(gConstants.mvp, float4(input.position, 1.0));
 
     TextVertexOutput output;
     output.position = worldPos;

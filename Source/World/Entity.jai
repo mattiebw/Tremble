@@ -366,15 +366,21 @@ update_entities :: (container: *Entity_Container, dt: float64)
 
 net_update_entities :: (container: *Entity_Container)
 {
+    // No network update to do if we aren't in a lobby.
+    if g_CurrentLobby.lobbyID == 0
+        return;
+
     packet      := create_packet(Replicate_Properties_Packet);
     packet.time  = NetworkTimeNow();
     defer free_replicate_properties_packet(*packet);
+
+    isClient := !g_CurrentLobby.isHost;
 
     #insert #run -> string
     {
         builder: String_Builder;
         for 1..Entity_Types.count-1
-            append(*builder, tprint("for *container.%_bucket\n  if it.replicated replicate_entity(it, *packet, true);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
+            append(*builder, tprint("for *container.%_bucket\n  if it.replicated replicate_entity(it, *packet, true, isClient);\n", to_lower_copy(tprint("%", Entity_Types[it]))));
 
         str := builder_to_string(*builder);
         return str;
@@ -382,7 +388,12 @@ net_update_entities :: (container: *Entity_Container)
 
     // Only bother serialising and sending the packet if we actually have entities to replicate.
     if packet.entities.count > 0
-        send_packet_to_lobby(*packet, reliable = false);
+    {
+        if isClient
+            send_packet_to_host(*packet, reliable = false);
+        else
+            send_packet_to_lobby(*packet, reliable = false);
+    }
 }
 
 physics_update_entities :: (container: *Entity_Container, physics: *Physics_State, dt: float64)

@@ -1903,3 +1903,10 @@
 "classname" "PlayerStartEntity"
 "origin" "-904 0 64"
 }
+// entity 4
+{
+"classname" "JumpPadEntity"
+"origin" "-392 0 18"
+"model" "Models/JumpPad.glb"
+"materials" "Materials/JumpPadBase;Materials/JumpPadPad;Materials/JumpPadChevron"
+}

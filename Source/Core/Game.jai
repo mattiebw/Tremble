@@ -9,11 +9,12 @@ Game :: struct
     running: bool;
     shouldRestart: bool;
 
-    lastFrameEnd: Apollo_Time;
-    deltaTime: float64;
-    dtSamples: [DT_SAMPLES]float;
+    lastFrameEnd:  Apollo_Time;
+    deltaTime:     float64;
+    dtSamples:     [DT_SAMPLES]float;
     dtSampleIndex: s32;
-    fpsTimer: float;
+    fpsTimer:      float;
+    time:          float;
 
     world: World;
 }
@@ -67,8 +68,11 @@ init_game :: (using game: *Game) -> bool
         return false;
     }
 
+    beginLoadAssets := current_time_monotonic();
     load_assets();
     resolve_assets();
+    endLoadAssets := current_time_monotonic();
+    log_core("Asset loading time: % ms", to_float64_seconds(endLoadAssets - beginLoadAssets) * 1000.0);
     load_default_assets(*renderer);
 
     // All initialization was successful, so we can now show the window.
@@ -134,6 +138,7 @@ update_game :: (using game: *Game)
 {
     end := current_time_monotonic();
     deltaTime = to_float64_seconds(end - lastFrameEnd);
+    time += xx deltaTime;
     lastFrameEnd = end;
 
     dtSamples[dtSampleIndex] = xx deltaTime;

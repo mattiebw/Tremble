@@ -285,13 +285,13 @@ HashProperty :: (entity: *Entity, prop: *Replicated_Property) -> hash: u32
     return native_XXH32(cast(*u8)entity + prop.offset, xx prop.size, 0);
 }
 
-get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Property_Data, $OnlyChanged: bool, $OwnedOnly: bool) -> bool
+get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Property_Data, $OnlyChanged: bool, ownedOnly: bool) -> bool
 {
     replicatedProps := get_replicated_properties(entity);
 
     for *replicatedProps
     {
-        #if OwnedOnly
+        if ownedOnly
         {
             if !it.ownerAuth || entity.owner != g_LocalSteamID
                 continue;
@@ -336,7 +336,7 @@ get_replication_data_for_entity :: (entity: *Entity, target: *[..]Replicated_Pro
     return true;
 }
 
-replicate_entity :: (entity: *Entity, packet: *Replicate_Properties_Packet, $OnlyChanged: bool, $OwnedOnly: bool = false) -> success: bool
+replicate_entity :: (entity: *Entity, packet: *Replicate_Properties_Packet, $OnlyChanged: bool, ownedOnly: bool = false) -> success: bool
 {
     if !entity.replicated
         return false;
@@ -344,26 +344,13 @@ replicate_entity :: (entity: *Entity, packet: *Replicate_Properties_Packet, $Onl
     entityEntry: Replicate_Properties_Entry;
     entityEntry.entityID = entity.id;
 
-    if !get_replication_data_for_entity(entity, *entityEntry.properties, OnlyChanged, OwnedOnly)
+    if !get_replication_data_for_entity(entity, *entityEntry.properties, OnlyChanged, ownedOnly)
         return false;
 
     if entityEntry.properties.count > 0
         array_add(*packet.entities, entityEntry);
 
     return true;
-}
-
-send_owned_state_to_host :: (entity: *Entity)
-{
-    if !g_ClockSynced
-        return; // We won't sync until the clock is synced.
-
-    packet := create_packet(Replicate_Properties_Packet);
-    defer free_replicate_properties_packet(*packet);
-    packet.time = NetworkTimeNow();
-
-    if replicate_entity(entity, *packet, false, true) && packet.entities.count > 0
-        send_packet_to_host(*packet, reliable = false);
 }
 
 serialise_asset_ref :: (out: *String_Builder, inRef: Asset_Ref($T)) -> success: bool

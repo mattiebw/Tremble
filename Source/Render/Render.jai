@@ -5,7 +5,7 @@ Renderer :: struct
     currentMaterial:   *MaterialAsset;
     camera:            *Camera;
     vpMatrix:          Matrix4;
-    transformsUBO:     GLuint;
+    constantsUBO:     GLuint;
 
     worldText:         Text_Batch;
     screenspaceText:   Text_Batch;
@@ -44,10 +44,11 @@ Camera :: struct
     farPlane:    float = 3000.0;
 }
 
-Transforms :: struct
+Constants :: struct
 {
     model: Matrix4 = Matrix4_Identity;
     mvp:   Matrix4 = Matrix4_Identity;
+    time:  float   = 0.0;
 }
 
 init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
@@ -88,7 +89,7 @@ init_renderer :: (using renderer: *Renderer, inGame: *Game) -> bool
     }
 
     // Create buffers.
-    glGenBuffers(1, *transformsUBO);
+    glGenBuffers(1, *constantsUBO);
 
     text_batch_init(renderer, *renderer.worldText);
     text_batch_init(renderer, *renderer.screenspaceText);
@@ -162,6 +163,8 @@ begin_frame :: (using renderer: *Renderer)
 
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glCullFace(GL_BACK);
 }
 
@@ -196,23 +199,24 @@ end_frame :: (using renderer: *Renderer)
     SDL_GL_SwapWindow(game.window);
 }
 
-update_transforms_ubo :: (using renderer: *Renderer, transform: *Transform)
+update_constants_ubo :: (using renderer: *Renderer, transform: *Transform)
 {
-    tfs: Transforms;
+    tfs: Constants;
     tfs.model = transformation_matrix_from_transform(transform);
     tfs.mvp   = vpMatrix * tfs.model;
+    tfs.time  = g_Game.time;
 
     // mware(@todo): this should not be hardcoded - shaders should have metadata that describes what index the transforms UBO is bound to.
     // also, we should have a more generic way to do this
-    glBindBufferBase(GL_UNIFORM_BUFFER, 0, transformsUBO);
-    glNamedBufferData(transformsUBO, xx size_of(Transforms), *tfs, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, constantsUBO);
+    glNamedBufferData(constantsUBO, xx size_of(Constants), *tfs, GL_DYNAMIC_DRAW);
 }
 
 draw_mesh :: (using renderer: *Renderer, mesh: *Mesh, transform: *Transform, material: *MaterialAsset)
 {
     bind_material(renderer, material);
 
-    update_transforms_ubo(renderer, transform);
+    update_constants_ubo(renderer, transform);
 
     glBindVertexArray(mesh.vao);
     glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, null);
@@ -232,8 +236,8 @@ shutdown_renderer :: (using renderer: *Renderer)
     text_batch_destroy(renderer, *renderer.worldText);
     text_batch_destroy(renderer, *renderer.screenspaceText);
 
-    if transformsUBO != 0
-        glDeleteBuffers(1, *transformsUBO);
+    if constantsUBO != 0
+        glDeleteBuffers(1, *constantsUBO);
 
     if glContext
     {
@@ -392,7 +396,7 @@ flush_text_batches :: (using renderer: *Renderer)
     glBindTextureUnit(1, defaultFont.asset.atlas.asset.texture.id);
     
     tf: Transform;
-    update_transforms_ubo(renderer, *tf);
+    update_constants_ubo(renderer, *tf);
 
     if worldText.indexIndex > 0
         text_batch_flush(renderer, *renderer.worldText);
@@ -402,7 +406,7 @@ flush_text_batches :: (using renderer: *Renderer)
         oldCam := camera;
         set_camera(renderer, null); // Set camera to null so that the text is rendered in screen space.
         glDisable(GL_DEPTH_TEST);
-        update_transforms_ubo(renderer, *tf);
+        update_constants_ubo(renderer, *tf);
         text_batch_flush(renderer, *renderer.screenspaceText);
         glEnable(GL_DEPTH_TEST);
         set_camera(renderer, oldCam);

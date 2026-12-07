@@ -1,7 +1,7 @@
 Physics_State :: struct
 {
     physWorld: b3WorldId;
-    recording: *b3Recording;
+    // recording: *b3Recording;
 }
 
 Physics_Body :: #type,isa b3BodyId;
@@ -18,8 +18,8 @@ physics_state_init :: (state: *Physics_State) -> success: bool
         return false;
     }
 
-    state.recording = b3CreateRecording(1024 * 1024 * 128);
-    b3World_StartRecording(state.physWorld, state.recording);
+    // state.recording = b3CreateRecording(1024 * 1024 * 128);
+    // b3World_StartRecording(state.physWorld, state.recording);
 
     log_physics("Created physics world");
     
@@ -33,9 +33,9 @@ physics_state_step :: (state: *Physics_State)
 
 physics_state_destroy :: (state: *Physics_State)
 {
-    b3World_StopRecording(state.physWorld);
-    b3SaveRecordingToFile(state.recording, "recording.b3rec");
-    b3DestroyRecording(state.recording);
+    // b3World_StopRecording(state.physWorld);
+    // b3SaveRecordingToFile(state.recording, "recording.b3rec");
+    // b3DestroyRecording(state.recording);
 
     if b3World_IsValid(state.physWorld)
     {

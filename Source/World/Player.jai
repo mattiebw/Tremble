@@ -32,7 +32,6 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
         radius = 0.5,
     };                                          @FGDIgnore
     member:       Lobby_Member;                 @Replicated @FGDIgnore
-    netUpdateIn:  float64 = 0.0;                @FGDIgnore // Time until the next network update is sent for this player.
     local:        bool = false;                 @FGDIgnore
     grounded:     bool = false;                 @Replicated @OwnerAuth @FGDIgnore
     velocity:     Vector3 = .{0, 0, 0};         @Replicated @OwnerAuth @Interp @FGDIgnore
@@ -275,13 +274,6 @@ PlayerEntity :: struct @Entity @Size:-8,0,-8,8,32,8 @FGDIgnore
 
         lookRot.angles = camera.rotation;
 
-        netUpdateIn -= dt;
-        if !g_CurrentLobby.isHost && g_CurrentLobby.lobbyID != 0 && netUpdateIn <= 0.0
-        {
-            send_owned_state_to_host(player);
-            netUpdateIn = NET_UPDATE_TIMESTEP;
-        }
-
         // Update the camera position to be at the eyeline
         camera.position = transform.position + eyeline;
         set_camera(*g_Game.renderer, *player.camera);
@@ -416,10 +408,18 @@ respawn_player :: (player: *PlayerEntity)
     member := player.member;
     world  := player.world;
     world_destroy_entity(player.world, player.id);
-    new := spawn_player(world, *member);
-    possessPacket := create_packet(Player_Possess_Packet);
-    possessPacket.yourPlayer = new.id;
-    send_packet_to_steamid(*possessPacket, member.steamID);
+
+    if member.steamID != g_LocalSteamID
+    {
+        new := spawn_player(world, *member);
+        possessPacket := create_packet(Player_Possess_Packet);
+        possessPacket.yourPlayer = new.id;
+        send_packet_to_steamid(*possessPacket, member.steamID);
+    }
+    else
+    {
+        spawn_local_player(world);
+    }
 }
 
 Fire_Projectile_Packet :: struct @Packet
