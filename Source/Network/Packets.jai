@@ -113,6 +113,8 @@ send_message :: (recipient: *SteamNetworkingIdentity, message: string, reliable:
         flags |= k_nSteamNetworkingSend_Reliable;
     result := SteamAPI_ISteamNetworkingMessages_SendMessageToUser(steamMessages, recipient, message.data, xx message.count, flags, TREMBLE_CHANNEL);
 
+    g_dataSentThisSecond += xx message.count;
+
     return result == .k_EResultOK;
 }
 

@@ -140,6 +140,7 @@ steam_update :: ()
         for 0..numMessages-1
         {
             message := messages[it];
+            g_dataReceivedThisSecond += xx message.m_cbSize;
             handle_message(message);
             SteamAPI_SteamNetworkingMessage_t_Release(message);
         }

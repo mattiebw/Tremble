@@ -89,6 +89,12 @@ load_assets :: ($ContentDir: string = "Content")
 {
     visit_files(ContentDir, true, null, (info: *File_Visit_Info, _: *void)
     {
+        begin := current_time_monotonic();
+        defer 
+        {
+            end := current_time_monotonic();
+            log_core("Processed asset file '%' in % milliseconds", info.full_name, to_float64_seconds(end - begin) * 1000);
+        }
         ext, found := path_extension(info.full_name);
         relPath := slice(info.full_name, ContentDir.count + 1, info.full_name.count - ContentDir.count - 1 - ext.count - 1);
         loadInfo: Asset_Load_Info = .{inPath = info.full_name, relPath = relPath};

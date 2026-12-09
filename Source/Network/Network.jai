@@ -21,6 +21,12 @@ g_ClockSynced:  bool;
 g_BestRTT:      float64;
 g_TimeSyncIn:   float32;
 
+g_dataSentLastSecond:     u64     = 0;
+g_dataReceivedLastSecond: u64     = 0;
+g_dataSentThisSecond:     u64     = 0;
+g_dataReceivedThisSecond: u64     = 0;
+g_dataCounterTimer:       float32 = 0;
+
 init_network :: () -> bool
 {
     if !steam_init()
@@ -42,6 +48,17 @@ network_update :: (dt: float64)
             g_TimeSyncIn = 1.0;
             send_time_request();
         }
+    }
+
+    g_dataCounterTimer += xx dt;
+    if g_dataCounterTimer >= 1.0
+    {
+        g_dataCounterTimer = 0.0;
+        g_dataSentLastSecond     = g_dataSentThisSecond;
+        g_dataReceivedLastSecond = g_dataReceivedThisSecond;
+        g_dataSentThisSecond     = 0;
+        g_dataReceivedThisSecond = 0;
+        log_network("Data sent last second: % bytes, data received last second: % bytes", g_dataSentLastSecond, g_dataReceivedLastSecond);
     }
 
     steam_update();
